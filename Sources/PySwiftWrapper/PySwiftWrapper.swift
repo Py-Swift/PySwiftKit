@@ -80,6 +80,12 @@ public macro PyClassByExtension(
 @attached(peer)
 public macro PyInit() = #externalMacro(module: "PySwiftGenerators", type: "PeerDummy")
 
+/// Exposes a property of a `@PyClass` type to Python.
+///
+/// - Parameters:
+///   - name: The attribute's name in Python. Defaults to the Swift property's name.
+///   - readonly: `true` leaves out the setter, so assigning from Python raises `AttributeError`.
+///     A `let` or a getter-only computed property is read-only either way.
 @attached(peer)
 public macro PyProperty(name: String? = nil, readonly: Bool = false) = #externalMacro(module: "PySwiftGenerators", type: "PyPropertyAttribute")
 

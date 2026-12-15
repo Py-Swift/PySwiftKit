@@ -43,6 +43,7 @@ extension NumericTestClass: PyNumberProtocol {
 struct PySwiftTesterModule: PyModuleProtocol {
     
     static let py_classes: [any (PyClassProtocol & AnyObject).Type] = [
-        NumericTestClass.self
+        NumericTestClass.self,
+        PropertyTestClass.self
     ]
 }
