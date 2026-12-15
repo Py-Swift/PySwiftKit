@@ -12,7 +12,10 @@ public struct PyGetSetDefGenerator {
     
     let cls: TypeSyntax
     let decl: VariableDeclSyntax
+    /// The Swift property's name; the generated getter and setter access it.
     var name: TokenSyntax = ""
+    /// The attribute's name in Python: `@PyProperty(name:)` when given, else the Swift name.
+    var py_name: String?
     var type: TypeSyntax = .pyPointer
     var read_only: Bool = false
     
@@ -21,6 +24,8 @@ public struct PyGetSetDefGenerator {
         self.cls = cls
         self.decl = decl
         read_only = decl.bindingSpecifier.trimmedDescription == "let"
+        let arguments = PyPropertyArguments(decl: decl)
+        py_name = arguments.name
         
         let bindings = decl.bindings
         if let binding = bindings.first {
@@ -50,6 +55,11 @@ public struct PyGetSetDefGenerator {
             }
         }
         
+        // `readonly: true` only ever takes the setter away: a `let` or a
+        // getter-only property stays read-only whatever the argument says.
+        if arguments.readonly {
+            read_only = true
+        }
     }
     
     var cast_cls: ExprSyntax {
@@ -88,7 +98,7 @@ public struct PyGetSetDefGenerator {
     
     public var output: FunctionCallExprSyntax {
         .init(callee: ".new".expr) {
-            LabeledExprSyntax(leadingTrivia: .newline, label: "name", colon: .colonToken(), expression: name.text.makeLiteralSyntax())
+            LabeledExprSyntax(leadingTrivia: .newline, label: "name", colon: .colonToken(), expression: (py_name ?? name.text).makeLiteralSyntax())
             LabeledExprSyntax(leadingTrivia: .newline, label: "get", colon: .colonToken(), expression: Getter(code: get_code).clossure)
             if !read_only {
                 LabeledExprSyntax(leadingTrivia: .newline, label: "set", colon: .colonToken(), expression: Setter(type: type, code: set_code).clossure)
@@ -98,6 +108,38 @@ public struct PyGetSetDefGenerator {
     
     public var arrayElement: ArrayElementSyntax {
         .init(leadingTrivia: .newline, expression: output)
+    }
+}
+
+/// The arguments of a property's `@PyProperty(name:readonly:)` attribute.
+struct PyPropertyArguments {
+    
+    var name: String?
+    var readonly: Bool = false
+    
+    init(decl: VariableDeclSyntax) {
+        for element in decl.attributes {
+            guard
+                case .attribute(let attribute) = element,
+                attribute.isName(text: "PyProperty"),
+                case .argumentList(let arguments) = attribute.arguments
+            else { continue }
+            
+            for argument in arguments {
+                switch argument.label?.text {
+                case "name":
+                    // `name: nil` is the default: keep the Swift name.
+                    if let string = argument.expression.as(StringLiteralExprSyntax.self) {
+                        name = string.representedLiteralValue ?? string.segments.description
+                    }
+                case "readonly":
+                    if let bool = argument.expression.as(BooleanLiteralExprSyntax.self) {
+                        readonly = bool.literal.tokenKind == .keyword(.true)
+                    }
+                default: continue
+                }
+            }
+        }
     }
 }
 

@@ -3,7 +3,7 @@ from numbers import Number
 from numbers import Integral
 from typing import SupportsInt
 
-from pyswiftwrapper import NumericTestClass # pyright: ignore[reportMissingImports] # typing: ignore
+from pyswiftwrapper import NumericTestClass, PropertyTestClass # pyright: ignore[reportMissingImports] # typing: ignore
 
 class TestNumericTestClass():
     def __init__(self):
@@ -58,5 +58,48 @@ class TestNumericTestClass():
     #         self.obj / 0
 
 
+class TestPropertyTestClass():
+    def __init__(self):
+        self.obj = PropertyTestClass()
+
+        self.test_name()
+        self.test_readonly()
+        self.test_defaults()
+
+    def test_name(self):
+        # @PyProperty(name: "value") var py_value
+        names = [n for n in dir(self.obj) if not n.startswith("__")]
+        if names != ["ident", "label", "plain", "title", "value"]:
+            raise AssertionError(f"Property name test failed: {names}")
+        if self.obj.value != 0.5:
+            raise AssertionError("Property name test failed: wrong value.")
+        self.obj.value = 0.75
+        if self.obj.value != 0.75:
+            raise AssertionError("Property name test failed: value not set.")
+        print("Property name test passed.")
+
+    def test_readonly(self):
+        # @PyProperty(readonly: true) on a stored var
+        for name, value, new_value in (("title", "knob", "renamed"), ("ident", 7, 8)):
+            try:
+                setattr(self.obj, name, new_value)
+            except AttributeError:
+                pass
+            else:
+                raise AssertionError(f"Property readonly test failed: {name} was writable.")
+            if getattr(self.obj, name) != value:
+                raise AssertionError(f"Property readonly test failed: {name} changed.")
+        print("Property readonly test passed.")
+
+    def test_defaults(self):
+        # no readonly:, or readonly: false, keeps the setter
+        self.obj.plain = 2
+        self.obj.label = "b"
+        if (self.obj.plain, self.obj.label) != (2, "b"):
+            raise AssertionError("Property defaults test failed.")
+        print("Property defaults test passed.")
+
+
 if __name__ == "__main__":
     TestNumericTestClass()
+    TestPropertyTestClass()
