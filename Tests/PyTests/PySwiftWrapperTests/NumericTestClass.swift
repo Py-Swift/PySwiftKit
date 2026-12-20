@@ -6,7 +6,6 @@
 @preconcurrency import PySwiftKit
 
 @testable import PySerializing
-import PyWrapperInternal
 @testable import PySwiftWrapper
 
 
@@ -44,6 +43,8 @@ struct PySwiftTesterModule: PyModuleProtocol {
     
     static let py_classes: [any (PyClassProtocol & AnyObject).Type] = [
         NumericTestClass.self,
-        PropertyTestClass.self
+        PropertyTestClass.self,
+        RefCountTestClass.self,
+        ThrowingInitTestClass.self
     ]
 }
