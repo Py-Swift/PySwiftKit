@@ -22,9 +22,8 @@ public func PyDict_SetItem<T>(_ object: PyPointer, key: String, value: T) throws
 }
 
 public func PyTuple_SetItem<T>(_ object: PyPointer, index: Int, value: T) throws where T: PySerialize {
-    let py_value = value.pyPointer()
-    _ = PyTuple_SetItem(object, index, py_value)
-    Py_DecRef(py_value)
+    // PyTuple_SetItem takes over the reference, also when it fails.
+    _ = PyTuple_SetItem(object, index, value.pyPointer())
 }
 
 

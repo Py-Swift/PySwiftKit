@@ -135,5 +135,5 @@ public extension UnsafeMutablePointer where Pointee == PyTypeObject {
 	@inline(never) static var PyFilter: Self { .init(&PyFilter_Type) }
 	@inline(never) static var PyMap: Self { .init(&PyMap_Type) }
 	@inline(never) static var PyZip: Self { .init(&PyZip_Type) }
-	@inline(never) static var PyDateTime: Self { PyDateTimeAPI!.pointee.DateTimeType! }
+	@inline(never) static var PyDateTime: Self { PySwift_DateTimeType()! }
 }
