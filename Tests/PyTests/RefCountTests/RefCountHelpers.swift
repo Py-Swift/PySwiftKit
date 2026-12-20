@@ -102,7 +102,9 @@ func PyObject_CallMethod_OneArg(_ object: PyPointer, _ name: String, _ arg: PyPo
 /// Code every Python snippet starts with.
 private let pythonPrelude = """
 import sys, gc, weakref
+import pyswiftwrapper
 from pyswiftwrapper import RefCountTestClass, ThrowingInitTestClass, GraphNodeTestClass, ContainerTestClass
+from pyswiftwrapper import SequenceTestClass, ClosureTestClass, NumericTestClass
 
 class Probe:
     \"\"\"A plain object that can be weakly referenced and counted.\"\"\"

@@ -41,12 +41,26 @@ extension NumericTestClass: PyNumberProtocol {
 @PyModule
 struct PySwiftTesterModule: PyModuleProtocol {
     
+    @PyFunction
+    static func module_echo(_ obj: PyPointer) -> PyPointer { obj.newRef }
+    
+    @PyFunction
+    static func module_maybe(_ obj: PyPointer, _ wanted: Bool) -> PyPointer? { wanted ? obj.newRef : nil }
+    
+    @PyFunction
+    static func module_total(_ values: [String: [Int]]) -> Int { values.values.joined().reduce(0, +) }
+    
+    @PyFunction
+    static func module_fail(_ reason: String) throws { throw FixtureError.detailed(reason: reason) }
+    
     static let py_classes: [any (PyClassProtocol & AnyObject).Type] = [
         NumericTestClass.self,
         PropertyTestClass.self,
         RefCountTestClass.self,
         ThrowingInitTestClass.self,
         GraphNodeTestClass.self,
-        ContainerTestClass.self
+        ContainerTestClass.self,
+        SequenceTestClass.self,
+        ClosureTestClass.self
     ]
 }

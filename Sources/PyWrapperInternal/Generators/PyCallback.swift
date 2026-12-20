@@ -287,6 +287,10 @@ extension PyCallGenerator {
                 "let gil = PyGIL_Released() ? PyGILState_Ensure() : nil"
                 "defer { if let gil { PyGILState_Release(gil) } }"
             }
+            if once {
+                // Its one call, whether or not Python raises in it.
+                "defer { \(call_target.decref()) }"
+            }
             pre_call
             if arg_count > 0 {
                 DeferStmtSyntax { post_call }
@@ -303,9 +307,6 @@ extension PyCallGenerator {
                         "return"
                     }
                 }
-            }
-            if once {
-                call_target.decref()
             }
             if let returnType {
                 if returnType.isPyPointer {
