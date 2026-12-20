@@ -9,7 +9,7 @@ import PySwiftKit
 
 extension Array: PyDeserialize where Element: PyDeserialize {
     public static func casted(from object: PyPointer) throws -> Array<Element> {
-        guard PyObject_TypeCheck(object, .PyList) else { throw PyStandardException.typeError }
+        guard PyObject_TypeCheck(object, .PyList) else { throw pyCastError(expected: "list", got: object) }
         return try object.map { element in
             guard let element else { throw PyStandardException.indexError }
             return try .casted(from: element)

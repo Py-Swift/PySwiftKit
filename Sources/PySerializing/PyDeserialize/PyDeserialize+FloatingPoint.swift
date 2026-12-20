@@ -12,7 +12,7 @@ extension PyDeserialize where Self: BinaryFloatingPoint {
     }
     
     public static func casted(from object: PyPointer) throws -> Self {
-        guard PyObject_TypeCheck(object, .PyFloat) else { throw PyStandardException.typeError }
+        guard PyObject_TypeCheck(object, .PyFloat) else { throw pyCastError(expected: "float", got: object) }
         return .init(PyFloat_AS_DOUBLE(object))
     }
 }
@@ -23,7 +23,7 @@ extension Double: PyDeserialize {
     }
     
     public static func casted(from object: PyPointer) throws -> Self {
-        guard PyObject_TypeCheck(object, .PyFloat) else { throw PyStandardException.typeError }
+        guard PyObject_TypeCheck(object, .PyFloat) else { throw pyCastError(expected: "float", got: object) }
         return PyFloat_AS_DOUBLE(object)
     }
 }
@@ -44,7 +44,7 @@ extension CGFloat: PyDeserialize {
     }
 
     public static func casted(from object: PyPointer) throws -> Self {
-        guard PyObject_TypeCheck(object, .PyFloat) else { throw PyStandardException.typeError }
+        guard PyObject_TypeCheck(object, .PyFloat) else { throw pyCastError(expected: "float", got: object) }
         return PyFloat_AS_DOUBLE(object)
     }
 }

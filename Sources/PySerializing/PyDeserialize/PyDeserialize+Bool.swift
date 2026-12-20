@@ -14,7 +14,7 @@ extension Bool: PyDeserialize {
         } else if object == .False {
             false
         } else {
-            throw PyStandardException.typeError
+            throw pyCastError(expected: "bool", got: object)
         }
     }
     
@@ -24,7 +24,7 @@ extension Bool: PyDeserialize {
         } else if object == .False {
             false
         } else {
-            throw PyStandardException.typeError
+            throw pyCastError(expected: "bool", got: object)
         }
     }
 }
