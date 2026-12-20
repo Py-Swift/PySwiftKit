@@ -251,6 +251,15 @@ public extension Error {
 }
 
 public extension PyStandardException {
+    /// This error, standing in for the Python error that is pending.
+    ///
+    /// The Python error is printed, taken off the error indicator and kept:
+    /// if this error ends up raised in Python, Python gets that same exception
+    /// back. With no Python error pending this is just `self`.
+    func capturingPythonError() -> PyStandardException {
+        PyErrorNote.capturing(self)
+    }
+    
     func setException(_ msg: String) {
         setPyException(type: self, message: msg)
     }

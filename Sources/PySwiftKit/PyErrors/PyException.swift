@@ -32,6 +32,9 @@ public extension PyException {
             case .message(let message):
                 message.withCString { PyErr_SetString(pyException(), $0) }
                 return
+            case .wrongType(let message):
+                message.withCString { PyErr_SetString(getPyException(type: .typeError), $0) }
+                return
             case nil:
                 break
             }

@@ -22,6 +22,9 @@ package enum PyErrorNote {
     enum Content {
         /// The text for the exception.
         case message(String)
+        /// The text for a value of the wrong type: `TypeError` in Python,
+        /// whichever case Swift throws for it.
+        case wrongType(String)
         /// The Python exception that was pending. Owned.
         case exception(PyPointer)
     }
@@ -40,6 +43,12 @@ package enum PyErrorNote {
     /// `kind`, with `message` as the text of the Python exception it becomes.
     package static func noting(_ kind: PyStandardException, _ message: String) -> PyStandardException {
         store(kind, .message(message))
+        return kind
+    }
+
+    /// `kind`, with `message` as the text of the `TypeError` it becomes in Python.
+    package static func notingWrongType(_ kind: PyStandardException, _ message: String) -> PyStandardException {
+        store(kind, .wrongType(message))
         return kind
     }
 
@@ -91,7 +100,7 @@ package func pyTypeName(_ object: PyPointer) -> String {
 /// The error for a Python value of the wrong type: says what was expected and
 /// what arrived, e.g. `TypeError: expected int, got str`.
 package func pyCastError(_ kind: PyStandardException = .typeError, expected: String, got object: PyPointer) -> PyStandardException {
-    PyErrorNote.noting(kind, "expected \(expected), got \(pyTypeName(object))")
+    PyErrorNote.notingWrongType(kind, "expected \(expected), got \(pyTypeName(object))")
 }
 
 /// The text a Swift error gets as a Python exception.
