@@ -12,6 +12,8 @@ PyModuleDef_Base _PyModuleDef_HEAD_INIT = PyModuleDef_HEAD_INIT;
 //long PySwiftObject_dict_offset = offsetof(PySwiftObject, dict);
 long PySwiftObject_size = sizeof(PySwiftObject);
 
+const unsigned int PySwiftKit_PythonVersionHex = PY_VERSION_HEX;
+
 PySwiftObject* PySwiftObject_Cast(PyObject* o) {
 	return (PySwiftObject *) o;
 }

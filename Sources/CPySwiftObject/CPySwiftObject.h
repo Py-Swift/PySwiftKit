@@ -25,8 +25,24 @@ typedef struct {
 
 PyModuleDef_Base _PyModuleDef_HEAD_INIT;
 
+// PyModuleDef_HEAD_INIT as a value, for Swift, which cannot use the macro.
+// The layout of the object header it starts with is not the same in every
+// Python version, so the header itself has to be the one to write it.
+static inline PyModuleDef_Base PySwiftModuleDef_HeadInit(void) {
+    PyModuleDef_Base base = PyModuleDef_HEAD_INIT;
+    return base;
+}
+
 //long PySwiftObject_dict_offset;
 long PySwiftObject_size;
+
+// The Python version this library was compiled for: PY_VERSION_HEX of the
+// headers it was built with. A wheel is only right for the interpreter whose
+// headers these were, and tools/check_wheel.py compares the two.
+#if defined(_WIN32)
+__declspec(dllexport)
+#endif
+extern const unsigned int PySwiftKit_PythonVersionHex;
 
 PyObject* PySwiftObject_New(PyTypeObject *type, PyObject *x, PyObject* y);
 PyObject* PySwiftObject_Create(PyTypeObject *type, void *swift_object);
