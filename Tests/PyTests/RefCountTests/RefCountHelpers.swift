@@ -102,12 +102,21 @@ func PyObject_CallMethod_OneArg(_ object: PyPointer, _ name: String, _ arg: PyPo
 /// Code every Python snippet starts with.
 private let pythonPrelude = """
 import sys, gc, weakref
+from pyswiftwrapper import RefCountTestClass, ThrowingInitTestClass, GraphNodeTestClass, ContainerTestClass
 
 class Probe:
     \"\"\"A plain object that can be weakly referenced and counted.\"\"\"
 
+def swallow(call):
+    \"\"\"`call()`, ignoring any exception it raises.\"\"\"
+    try:
+        call()
+    except Exception:
+        pass
+
 def assert_balanced(what, call, *watched, loops=40):
     \"\"\"`call()` run `loops` times must leave every watched object's count where it was.\"\"\"
+    call()  # once before counting: the first error an API prints stays in sys.last_exc
     keep = [[o] * (loops * 4) for o in watched]
     before = [sys.getrefcount(o) for o in watched]
     for _ in range(loops):
@@ -161,7 +170,8 @@ func runPython(
     for (name, value) in names {
         PyDict_SetItemString(globals, name, value)
     }
-    guard let code = Py_CompileString(pythonPrelude + source, "<test>", Py_file_input) else {
+    // optimize: 0, whatever the interpreter runs with: these snippets are made of `assert`s.
+    guard let code = Py_CompileStringExFlags(pythonPrelude + source, "<test>", Py_file_input, nil, 0) else {
         XCTFail("Python snippet does not compile:\n\(takePyErrorText())", file: file, line: line)
         return
     }

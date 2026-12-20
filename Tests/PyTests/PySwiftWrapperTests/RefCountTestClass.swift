@@ -55,6 +55,9 @@ final class RefCountTestClass: @unchecked Sendable {
         stored?.decRef()
     }
 
+    @PyMethod
+    static func live_count() -> Int { liveCount }
+
     // MARK: arguments and results
 
     @PyMethod
@@ -89,6 +92,9 @@ final class RefCountTestClass: @unchecked Sendable {
 
     @PyMethod
     func wrap_in_list(_ obj: PyPointer) -> [PyPointer] { [obj, obj] }
+
+    @PyMethod
+    func nothing() -> PyPointer? { nil }
 
     // MARK: properties
 
