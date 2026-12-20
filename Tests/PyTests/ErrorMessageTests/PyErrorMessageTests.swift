@@ -151,6 +151,14 @@ final class PyErrorMessageTests: XCTestCase {
         assert_raises("too few", TypeError, lambda: ThrowingInitTestClass(1), "ThrowingInitTestClass() takes 2 arguments (size, name)")
         assert_raises("none", TypeError, lambda: ThrowingInitTestClass(), "ThrowingInitTestClass() takes 2 arguments (size, name)")
         assert_raises("misspelled keyword", KeyError, lambda: ThrowingInitTestClass(1, nam="x"), "name")
+        assert_raises("one-argument init, none given", TypeError, lambda: GraphNodeTestClass(), "GraphNodeTestClass() takes 1 argument (name)")
+        assert_raises("one-argument init, wrong type", TypeError, lambda: GraphNodeTestClass(7), "expected str, got int")
+        assert_raises("one-argument main-actor init, none given", TypeError, lambda: MainActorMethodTestClass(), "MainActorMethodTestClass() takes 1 argument (label)")
+        def failed_init():
+            swallow(lambda: GraphNodeTestClass())
+            # the IndexError is printed on the way, and Python keeps the last printed error
+            sys.last_exc = sys.last_value = sys.last_traceback = sys.last_type = None
+        assert_no_growth("one-argument init, none given", failed_init)
         assert ThrowingInitTestClass(2, "ok").get_size() == 2, "a failed init must not get in the way of the next one"
         """)
     }

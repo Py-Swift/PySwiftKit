@@ -223,7 +223,7 @@ extension ObjectInitializer {
             if pyInit {
                 // if init or an argument can throw when error  
                 if self.canThrow {
-                    DoStmtSyntax(body: .init(statements: code), catchClauses: .standardPyCatchClauses)
+                    DoStmtSyntax(body: .init(statements: code), catchClauses: pcount == 1 ? oneArgCatchClauses : .standardPyCatchClauses)
                     ReturnStmtSyntax(expression: (-1).makeLiteralSyntax())
                 } else {
                     code
@@ -237,10 +237,43 @@ extension ObjectInitializer {
         }
     }
     
-    var nargsErrorBody: CodeBlockSyntax {
-        .init {"""
-            PyErr_SetString(PyExc_TypeError, "\(raw: cls)() takes \(raw: filteredParameters.count) arguments (\(raw: filteredParameters.map { ($0.secondName ?? $0.firstName).trimmed.text }.joined(separator: ", ")))")
+    /// The catch clauses of an initializer with one parameter.
+    ///
+    /// Its argument is read straight from the tuple with no count taken first,
+    /// so a call with no arguments fails there with Python's `IndexError`. Only
+    /// then, on the way out, is the count looked at, and the error is made the
+    /// `TypeError` that initializers with more parameters raise.
+    var oneArgCatchClauses: CatchClauseListSyntax {
+        func catchItem(_ label: String) -> CatchItemListSyntax {
+            .init(arrayLiteral: .init(pattern: IdentifierPatternSyntax(identifier: .identifier(label))))
+        }
+        return .init {
+            CatchClauseSyntax(catchItem("let err as PyStandardException")) {
+                "err.pyExceptionError()"
+                IfExprSyntax(conditions: .init { "PyTuple_Size(__arg__!) == 0".expr }, body: nargsErrorSetString)
+            }
+            CatchClauseSyntax(catchItem("let err as PyException")) {
+                "err.pyExceptionError()"
+            }
+            CatchClauseSyntax(catchItem("let other_error")) {
+                "other_error.anyErrorException()"
+            }
+        }
+    }
+    
+    /// Sets the `TypeError` for a call with the wrong number of arguments.
+    var nargsErrorSetString: CodeBlockSyntax {
+        let count = filteredParameters.count
+        let names = filteredParameters.map { ($0.secondName ?? $0.firstName).trimmed.text }.joined(separator: ", ")
+        return .init {"""
+            PyErr_SetString(PyExc_TypeError, "\(raw: cls)() takes \(raw: count) \(raw: count == 1 ? "argument" : "arguments") (\(raw: names))")
             """
+        }
+    }
+    
+    var nargsErrorBody: CodeBlockSyntax {
+        .init {
+            nargsErrorSetString.statements
             ReturnStmtSyntax(expression: (-1).makeLiteralSyntax())
         }
     }
