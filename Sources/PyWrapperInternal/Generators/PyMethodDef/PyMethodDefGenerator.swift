@@ -41,8 +41,10 @@ public struct PyMethodDefGenerator {
     let kwargs: Kwargs
     let base_type: PyTypeObjectBaseType
     let self_name: TokenSyntax?
+    /// Set for an `async` function: Python gets a coroutine instead of the result.
+    let asyncCall: PyAsyncCall?
     
-    public init(target: String, f: FunctionDeclSyntax, module_or_class: Bool = false, base_type: PyTypeObjectBaseType) {
+    public init(target: String, f: FunctionDeclSyntax, module_or_class: Bool = false, base_type: PyTypeObjectBaseType, isolation: PyClass.ActorIsolation = .nonisolated) {
         self.f = f
         let kwargs = kwarg_option(f: f)
         self.kwargs = kwargs
@@ -76,6 +78,21 @@ public struct PyMethodDefGenerator {
         canThrow = f.signature.effectSpecifiers?.throwsClause?.throwsSpecifier != nil || parameters.canThrow
         is_static = f.modifiers.contains { mod in
             mod.name.text == "static"
+        }
+        asyncCall = if f.signature.effectSpecifiers?.asyncSpecifier != nil {
+            PyAsyncCall(
+                target: target,
+                f: f,
+                parameters: parameters,
+                self_name: self_name,
+                is_static: is_static,
+                module_or_class: module_or_class,
+                kwargs: kwargs,
+                base_type: base_type,
+                isolation: isolation
+            )
+        } else {
+            nil
         }
         let type: ExprSyntax = target.expr
         let call: ExprSyntaxProtocol = switch base_type {
@@ -229,10 +246,25 @@ extension PyMethodDefGenerator {
         return .init(name: label)
     }
     
+    /// The wrapper of an `async` function: the same checks of what Python
+    /// sent, then a coroutine in place of the call.
+    fileprivate func asyncClosure(_ asyncCall: PyAsyncCall) -> ClosureExprSyntax {
+        PyClossure(
+            par_count: parameters.count,
+            callExpr: call,
+            argsThrows: asyncCall.argsThrow,
+            no_self: module_or_class || is_static,
+            kwargs: kwargs,
+            base_type: base_type,
+            name: f.name.text,
+            asyncCall: asyncCall.statements
+        ).output
+    }
+    
     fileprivate func arguments(canThrow: Bool = true) -> LabeledExprListSyntax {
         let count = parameters.count
         
-        let closure = PyClossure(
+        let closure = if let asyncCall { asyncClosure(asyncCall) } else { PyClossure(
             par_count: count,
             callExpr: call,
             argsThrows: parameters.canThrow,
@@ -259,7 +291,7 @@ extension PyMethodDefGenerator {
             kwargs: kwarg_option(f: f),
             base_type: base_type,
             name: f.name.text
-        ).output
+        ).output }
     return .init {
         LabeledExprSyntax(leadingTrivia: .newline ,label: "name", colon: .colonToken(), expression: f.name.text.makeLiteralSyntax())
         LabeledExprSyntax(leadingTrivia: .newline, label: "ml_meth", colon: .colonToken(), expression: closure)

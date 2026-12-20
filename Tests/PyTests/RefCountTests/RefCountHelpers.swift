@@ -108,6 +108,9 @@ from pyswiftwrapper import SequenceTestClass, ClosureTestClass, NumericTestClass
 from pyswiftwrapper import PointerInitTestClass, OptionalPointerInitTestClass, ThrowingPointerInitTestClass
 import pyswiftmainactor
 from pyswiftmainactor import MainActorMethodTestClass, MainActorSlotTestClass
+import asyncio
+from pyswiftwrapper import AsyncTestClass, AsyncCountdownTestClass, AsyncDefaultsTestClass
+from pyswiftmainactor import MainActorAsyncTestClass
 
 class Probe:
     \"\"\"A plain object that can be weakly referenced and counted.\"\"\"
@@ -149,6 +152,53 @@ def assert_no_growth(what, call, loops=2000, slack=64):
             return
     assert False, f"{what}: {min(rounds)} blocks still allocated after {loops} calls (three rounds: {rounds})"
 
+async def settled(what, done, seconds=5.0):
+    \"\"\"Waits until `done()` is true: for what a Swift task does after Python stopped waiting for it.\"\"\"
+    waited = 0.0
+    while not done():
+        assert waited < seconds, f"{what}: still not so after {seconds} seconds"
+        await asyncio.sleep(0.002)
+        waited += 0.002
+
+async def assert_balanced_async(what, make, *watched, loops=40):
+    \"\"\"`await make()` run `loops` times must leave every watched object's count where it was.\"\"\"
+    await make()
+    keep = [[o] * (loops * 4) for o in watched]
+    before = [sys.getrefcount(o) for o in watched]
+    for _ in range(loops):
+        await make()
+    after = [sys.getrefcount(o) for o in watched]
+    del keep
+    drift = [b - a for a, b in zip(before, after)]
+    assert not any(drift), f"{what}: reference counts moved by {drift} over {loops} awaits"
+
+async def assert_no_growth_async(what, make, loops=400, slack=64):
+    \"\"\"`await make()` run `loops` times must not leave allocated blocks behind.\"\"\"
+    await make(); gc.collect()
+    rounds = []
+    for _ in range(3):
+        before = sys.getallocatedblocks()
+        for _ in range(loops):
+            await make()
+        gc.collect()
+        rounds.append(sys.getallocatedblocks() - before)
+        if rounds[-1] < slack:
+            return
+    assert False, f"{what}: {min(rounds)} blocks still allocated after {loops} awaits (three rounds: {rounds})"
+
+async def assert_raises_async(what, kind, make, *contains):
+    \"\"\"`await make()` must raise `kind` (a class or its name) with every `contains` in its message.\"\"\"
+    try:
+        await make()
+    except BaseException as error:
+        name = type(error).__name__
+        wanted = kind if isinstance(kind, str) else kind.__name__
+        assert name == wanted, f"{what}: raised {name}({error}) instead of {wanted}"
+        for part in contains:
+            assert part in str(error), f"{what}: {name} message {str(error)!r} lacks {part!r}"
+        return error
+    raise AssertionError(f"{what}: nothing was raised")
+
 def assert_raises(what, kind, call, *contains):
     \"\"\"`call()` must raise `kind` (a class or its name) with every `contains` in its message.\"\"\"
     try:
@@ -174,6 +224,35 @@ func runPython(
     file: StaticString = #filePath,
     line: UInt = #line
 ) {
+    if let failure = evalPython(source, names) {
+        XCTFail(failure, file: file, line: line)
+    }
+}
+
+/// Runs Python `source` on a thread of its own, while the main actor stays
+/// free: what a main-actor `async` function needs to be awaited by Python.
+@MainActor
+func runPythonOffMain(
+    _ source: String,
+    file: StaticString = #filePath,
+    line: UInt = #line
+) async {
+    let failure: String? = await withCheckedContinuation { continuation in
+        let thread = Thread {
+            continuation.resume(returning: evalPython(source))
+        }
+        // Python recurses deeper than a secondary thread's default stack allows.
+        thread.stackSize = 8 << 20
+        thread.start()
+    }
+    if let failure {
+        XCTFail(failure, file: file, line: line)
+    }
+}
+
+/// Runs Python `source` (after the shared prelude) on the calling thread.
+/// Returns what went wrong, or `nil`. Takes the GIL itself.
+func evalPython(_ source: String, _ names: [String: PyPointer] = [:]) -> String? {
     let gil = PyGILState_Ensure()
     defer { PyGILState_Release(gil) }
 
@@ -185,16 +264,15 @@ func runPython(
     }
     // optimize: 0, whatever the interpreter runs with: these snippets are made of `assert`s.
     guard let code = Py_CompileStringExFlags(pythonPrelude + source, "<test>", Py_file_input, nil, 0) else {
-        XCTFail("Python snippet does not compile:\n\(takePyErrorText())", file: file, line: line)
-        return
+        return "Python snippet does not compile:\n\(takePyErrorText())"
     }
     defer { Py_DecRef(code) }
     // The prelude's functions refer back to `globals`: empty it afterwards, or
     // everything the snippet made would live on until the next collection.
     defer { PyDict_Clear(globals) }
     guard let result = PyEval_EvalCode(code, globals, globals) else {
-        XCTFail("Python snippet failed:\n\(takePyErrorText())", file: file, line: line)
-        return
+        return "Python snippet failed:\n\(takePyErrorText())"
     }
     Py_DecRef(result)
+    return nil
 }

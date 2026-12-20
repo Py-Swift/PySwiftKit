@@ -31,7 +31,8 @@ jobs:
       # Development mode: links the Python.xcframework that the CPython package
       # ships, so no Python has to be built here.
       PSK_DEVELOPMENT: "1"
-      # Where Tests/PyTests/InitPython.swift looks for Python's standard library.
+      # Where Tests/PyTests/InitPython.swift looks for Python's standard library
+      # when the linked Python.framework does not carry its own.
       PYTHON_STDLIB: /Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13
 
     steps:
@@ -46,9 +47,10 @@ jobs:
         with:
           python-version: "3.13"
 
-      # The tests start an interpreter on the standard library of a Python 3.13
-      # installed from python.org. If this runner's Python lives somewhere else,
-      # link it there.
+      # The tests start an interpreter on the standard library inside the linked
+      # Python.framework, which matches it release for release. Without one they
+      # fall back to a Python 3.13 installed from python.org; if this runner's
+      # Python lives somewhere else, link it there.
       - name: Python standard library where the tests look for it
         run: |
           if [ ! -d "$PYTHON_STDLIB/lib-dynload" ]; then

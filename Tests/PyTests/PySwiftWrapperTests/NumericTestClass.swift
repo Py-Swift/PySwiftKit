@@ -53,6 +53,27 @@ struct PySwiftTesterModule: PyModuleProtocol {
     @PyFunction
     static func module_fail(_ reason: String) throws { throw FixtureError.detailed(reason: reason) }
     
+    @PyFunction
+    static func module_async_echo(_ obj: PyPointer) async -> PyPointer {
+        await Task.yield()
+        return withFixtureGIL { obj.newRef }
+    }
+    
+    @PyFunction
+    static func module_async_total(_ values: [String: [Int]]) async -> Int {
+        await Task.yield()
+        return values.values.joined().reduce(0, +)
+    }
+    
+    @PyFunction
+    static func module_async_fail(_ reason: String) async throws {
+        await Task.yield()
+        throw FixtureError.detailed(reason: reason)
+    }
+    
+    @PyFunction
+    static func module_async_ready() async -> String { "ready" }
+    
     static let py_classes: [any (PyClassProtocol & AnyObject).Type] = [
         NumericTestClass.self,
         PropertyTestClass.self,
@@ -64,6 +85,9 @@ struct PySwiftTesterModule: PyModuleProtocol {
         ClosureTestClass.self,
         PointerInitTestClass.self,
         OptionalPointerInitTestClass.self,
-        ThrowingPointerInitTestClass.self
+        ThrowingPointerInitTestClass.self,
+        AsyncTestClass.self,
+        AsyncCountdownTestClass.self,
+        AsyncDefaultsTestClass.self
     ]
 }
