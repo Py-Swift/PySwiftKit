@@ -13,6 +13,7 @@ PySwiftKit is a powerful Swift Package Manager library for **bidirectional Pytho
 - **🎯 Swift Macros** - Automatic binding generation with `@PyClass`, `@PyModule`, `@PyMethod`
 - **🔀 Type Conversion** - Automatic marshalling of common types (Int, String, Array, Dictionary, etc.)
 - **⚡ Performance** - Direct C API integration with efficient GIL management
+- **⏳ Async** - Python awaits `async` Swift methods, and Swift awaits Python coroutines
 - **🛡️ Type Safety** - Full Swift type system support with generic conversions
 - **📱 iOS & macOS** - Support for iOS 13+ and macOS 11+
 - **🐍 Python 3.13** - Compatible with the latest Python version
@@ -222,6 +223,119 @@ func recall() -> PyPointer { kept.newRef }
 ```
 
 A stored `@PyProperty` of type `PyPointer` owns its value: assigning from Python takes a reference and releases the previous one, so release the last one in `deinit`.
+
+### Async
+
+Mark a `@PyMethod` or `@PyFunction` `async` and Python awaits it:
+
+```swift
+@PyClass
+final class Downloader: @unchecked Sendable {
+
+    @PyInit
+    init() {}
+
+    @PyMethod
+    func fetch(url: String) async throws -> String {
+        let (data, _) = try await URLSession.shared.data(from: URL(string: url)!)
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+```
+
+```python
+import asyncio
+
+async def main():
+    downloader = Downloader()
+    page = await downloader.fetch("https://example.com")
+    pages = await asyncio.gather(*(downloader.fetch(url) for url in urls))
+    page = await asyncio.wait_for(downloader.fetch(slow_url), timeout=5)
+
+asyncio.run(main())
+```
+
+Calling the method returns a coroutine, as calling an `async def` function does. It can be awaited, given to `asyncio.create_task()`, `gather()`, `wait_for()` or `asyncio.run()`, cancelled and closed.
+
+| | |
+|---|---|
+| Arguments | Converted when the method is called, so a wrong argument raises there, before anything is awaited. |
+| Start | The Swift function starts when the coroutine is first awaited, in a Swift task. Python's event loop keeps running while it works. |
+| Result and errors | What the function returns is what `await` gives. What it throws is what `await` raises, by the same rules as [Errors](#errors). |
+| Cancellation | Cancelling the Python task, or a timeout, cancels the Swift task (`Task.isCancelled`, `CancellationError`). Python does not wait for Swift to stop. |
+| Never awaited | The Swift function does not run, and Python warns `coroutine '…' was never awaited`. |
+
+The Swift function runs without the GIL. Take it for anything that touches a Python object:
+
+```swift
+@PyMethod
+func store(_ item: PyPointer) async throws {
+    try await database.open()
+    let gil = PyGILState_Ensure()
+    items.append(item.newRef)
+    PyGILState_Release(gil)
+}
+```
+
+`PyPointer` arguments, and Python functions passed as closures, are kept alive until the Swift function returns. Keep one for longer with `newRef`, as in a sync method.
+
+The methods of a `@MainActor` class run on the main actor. The main thread has to be free to run them, so Python's event loop belongs on another thread, or on a loop that is driven by the main run loop.
+
+Only `asyncio` event loops are supported.
+
+#### Awaiting Python from Swift
+
+Inside an `async` method, `PyObject_Await` awaits a coroutine, a future or any other Python awaitable:
+
+```swift
+@PyMethod
+func refresh(_ load: PyPointer) async throws -> Int {
+    // load: an awaitable, e.g. the coroutine of an `async def`
+    let rows = try await PyObject_Await(load, as: [String].self)
+    return rows.count
+}
+```
+
+```python
+count = await model.refresh(load_rows())
+```
+
+It runs on the event loop that is awaiting the Swift method. An exception the awaitable raises is thrown as a `PyRaisedException`; if it leaves the Swift method, Python gets the same exception back. Cancelling the Swift task cancels the Python one.
+
+Without `as:` it returns the result as a `PyPointer` that is yours to release. Called from Swift code that Python is not awaiting, it needs the loop: `PyObject_Await(load, loop: loop)`.
+
+#### Awaitable objects and async iterators
+
+With the `.async` base, the object itself can be awaited and used in `async for`. Implement the methods of `PyAsyncProtocol` you need; `PySwiftCoroutine` makes the coroutine from a closure:
+
+```swift
+@PyClass(bases: [.async])
+final class Ticker: PyAsyncProtocol, @unchecked Sendable {
+
+    private var remaining: Int
+
+    @PyInit
+    init(count: Int) { remaining = count }
+
+    // async for tick in Ticker(3): ...
+    func __anext__() -> PyPointer? {
+        PySwiftCoroutine.next(name: "Ticker.__anext__") { [self] () async throws -> Int? in
+            try await Task.sleep(for: .seconds(1))
+            let gil = PyGILState_Ensure()
+            defer { PyGILState_Release(gil) }
+            guard remaining > 0 else { return nil }     // ends the loop
+            remaining -= 1
+            return remaining
+        }
+    }
+
+    // count = await Ticker(3)
+    func __await__(__self__: PyPointer) -> PyPointer? {
+        let count = remaining
+        return PySwiftCoroutine.new(name: "Ticker.__await__") { () async throws -> Int in count }
+    }
+}
+```
 
 ## 🔄 Type Conversions
 
