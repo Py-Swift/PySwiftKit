@@ -105,6 +105,92 @@ final class PyMainActorClassSlotTests: XCTestCase {
         wrapped.decRef()
         PyGILState_Release(gil)
     }
+
+    /// `@PyInit`, `@PyMethod` and `@PyProperty` of a `@MainActor` class, made
+    /// and called from Python through a `@MainActor` module.
+    func test_main_actor_class_methods() throws {
+        try initPy()
+        runPython("""
+        live = MainActorMethodTestClass.live()
+        a, b = Probe(), Probe()
+        big = 2**40 + 73
+        text = "label nobody else holds " + str(big)
+
+        obj = MainActorMethodTestClass(text)
+        assert MainActorMethodTestClass.live() == live + 1
+        assert obj.label == text
+        assert obj.greet("Py") == text + " greets Py"
+        assert obj.echo(a) is a
+        assert obj.merge({text: [big]}, {text: [big], "x": [1]}) == {text: [big, big], "x": [1]}
+
+        obj.keep(a); obj.keep(a); obj.keep(b)
+        assert obj.kept_count() == 3
+        obj.drop_all()
+        assert obj.kept_count() == 0
+
+        obj.payload = a
+        assert obj.payload is a
+        obj.payload = b
+        assert obj.payload is b
+        obj.payload = None
+        assert obj.payload is None
+
+        assert_balanced("greet", lambda: obj.greet(text), obj, text)
+        assert_balanced("echo", lambda: obj.echo(a), obj, a)
+        assert_balanced("merge", lambda: obj.merge({text: [big]}, {text: [big]}), obj, text, big)
+        assert_balanced("keep and drop", lambda: (obj.keep(a), obj.keep(b), obj.drop_all()), obj, a, b)
+        assert_balanced("label", lambda: (setattr(obj, "label", text), obj.label), obj, text)
+        assert_balanced("payload", lambda: (setattr(obj, "payload", a), obj.payload, setattr(obj, "payload", b), setattr(obj, "payload", None)), obj, a, b)
+        assert_balanced("static method", lambda: MainActorMethodTestClass.live(), obj)
+
+        assert_raises("fail", "SwiftError", lambda: obj.fail(text), text)
+        assert_raises("greet", TypeError, lambda: obj.greet(big), "expected str, got int")
+        assert_raises("merge", TypeError, lambda: obj.merge({}), "merge() takes 2 arguments (1 given)")
+        assert_raises("init", TypeError, lambda: MainActorMethodTestClass(big), "expected str, got int")
+        assert_no_growth("failed init", lambda: swallow(lambda: MainActorMethodTestClass(big)))
+        assert_balanced("fail", lambda: swallow(lambda: obj.fail(text)), obj, text)
+        assert_balanced("wrong type", lambda: swallow(lambda: obj.greet(big)), obj, big)
+
+        # Whatever an instance holds goes when the instance does.
+        def lifetime():
+            made = MainActorMethodTestClass(text)
+            made.keep(a); made.keep(b)
+            made.payload = a
+        assert_balanced("lifetime", lifetime, a, b, text)
+        assert_no_growth("lifetime", lifetime)
+        assert_no_growth("methods", lambda: (obj.greet(text), obj.echo(a), obj.merge({text: [big]}, {})))
+
+        obj.keep(a); obj.payload = b
+        seen = weakref.ref(a)
+        del obj, a
+        gc.collect()
+        assert seen() is None, "the instance kept its object alive after it was freed"
+        assert MainActorMethodTestClass.live() == live
+        """)
+    }
+
+    /// A `@MainActor` module: its functions, and the main-actor classes it lists.
+    func test_main_actor_module() throws {
+        try initPy()
+        runPython("""
+        a = Probe()
+        big = 2**40 + 79
+        text = "key nobody else holds " + str(big)
+        table = {text: [big, big], "other": [1]}
+
+        assert pyswiftmainactor.main_echo(a) is a
+        assert pyswiftmainactor.main_total(table) == big * 2 + 1
+        assert isinstance(pyswiftmainactor.MainActorMethodTestClass, type)
+        assert isinstance(pyswiftmainactor.MainActorSlotTestClass, type)
+
+        assert_balanced("main_echo", lambda: pyswiftmainactor.main_echo(a), a)
+        assert_balanced("main_total", lambda: pyswiftmainactor.main_total(table), table, text, big)
+        assert_raises("main_fail", "SwiftError", lambda: pyswiftmainactor.main_fail(text), text)
+        assert_raises("main_total", TypeError, lambda: pyswiftmainactor.main_total({text: [big, text]}), "expected int, got str")
+        assert_balanced("main_fail", lambda: swallow(lambda: pyswiftmainactor.main_fail(text)), text)
+        assert_no_growth("module functions", lambda: (pyswiftmainactor.main_echo(a), pyswiftmainactor.main_total(table)))
+        """)
+    }
 }
 
 @MainActor

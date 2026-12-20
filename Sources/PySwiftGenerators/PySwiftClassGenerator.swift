@@ -201,7 +201,7 @@ final class PyClassResult {
             decls.append(getsets.output)
         }
         if hasMethods {
-            decls.append(PyMethods(cls: cls_name, input: py_functions, external: info.external, base_type: info.base_type, swift_mode: info.swift_mode).output)
+            decls.append(PyMethods(cls: cls_name, input: py_functions, external: info.external, base_type: info.base_type, swift_mode: info.swift_mode, isolation: .nonisolated).output)
         }
         
         return .init(py_functions: py_functions, py_properties: py_properties, py_cls: py_cls, type_struct: type_struct, decls: decls)
@@ -266,7 +266,7 @@ final class PyClassResult {
             decls.append(getsets.output)
         }
         if hasMethods {
-            decls.append(PyMethods(cls: cls_name, input: py_functions, external: info.external, base_type: info.base_type, swift_mode: info.swift_mode).output)
+            decls.append(PyMethods(cls: cls_name, input: py_functions, external: info.external, base_type: info.base_type, swift_mode: info.swift_mode, isolation: .nonisolated).output)
         }
         
         return .init(py_functions: py_functions, py_properties: py_properties, py_cls: py_cls, type_struct: type_struct, decls: decls)
@@ -351,7 +351,7 @@ struct PySwiftClassGenerator: MemberMacro {
                 decls.append(getsets.output)
             }
             if hasMethods {
-                decls.append(PyMethods(cls: cls_decl.name.text, input: py_functions, base_type: info.base_type, swift_mode: swift_mode).output)
+                decls.append(PyMethods(cls: cls_decl.name.text, input: py_functions, base_type: info.base_type, swift_mode: swift_mode, isolation: isolation).output)
             }
             
             return decls
@@ -439,7 +439,7 @@ struct PySwiftClassGenerator: MemberMacro {
                 self_ref: info.self_ref,
                 isolation: isolation
             )
-            let py_methods = PyMethods(cls: cls_name, input: methods, base_type: info.base_type, swift_mode: swift_mode)
+            let py_methods = PyMethods(cls: cls_name, input: methods, base_type: info.base_type, swift_mode: swift_mode, isolation: isolation)
             
             var decls = try py_cls.decls()
             

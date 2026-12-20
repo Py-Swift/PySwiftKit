@@ -105,6 +105,8 @@ import sys, gc, weakref
 import pyswiftwrapper
 from pyswiftwrapper import RefCountTestClass, ThrowingInitTestClass, GraphNodeTestClass, ContainerTestClass
 from pyswiftwrapper import SequenceTestClass, ClosureTestClass, NumericTestClass
+import pyswiftmainactor
+from pyswiftmainactor import MainActorMethodTestClass, MainActorSlotTestClass
 
 class Probe:
     \"\"\"A plain object that can be weakly referenced and counted.\"\"\"
