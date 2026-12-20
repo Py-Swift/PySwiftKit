@@ -29,11 +29,12 @@ struct PyAsyncMethodsGenerator {
     
     var variDecl: VariableDeclSyntax {
         let call = FunctionCallExprSyntax(callee: ".init".expr) {
-           // "am_await".asLabeledExpr(NilLiteralExprSyntax()).with(\.leadingTrivia, .newline).newLineTab
             _am_await(cls: cls).labeledExpr().with(\.leadingTrivia, .newline).newLineTab
             _am_aiter(cls: cls).labeledExpr().newLineTab
             _am_anext(cls: cls).labeledExpr().newLineTab
-            _am_send(cls: cls).labeledExpr()
+            // Only an object that is driven as a coroutine has a use for
+            // am_send, and PySwiftCoroutine brings its own.
+            "am_send".asLabeledExpr(NilLiteralExprSyntax())
         }.with(\.rightParen, .rightParenToken(leadingTrivia: .newline))
         let modifiers = DeclModifierListSyntax {
             isolation.declModifier
@@ -57,8 +58,7 @@ struct PyAsyncMethodsGenerator {
         return [
             _am_await(cls: cls),
             _am_aiter(cls: cls),
-            _am_anext(cls: cls),
-            _am_send(cls: cls)
+            _am_anext(cls: cls)
         ]
     }
     
@@ -89,21 +89,22 @@ fileprivate func unPackSelf(_ cls: String, arg: String = "__self__") -> ExprSynt
     //.UnPackPySwiftObject(cls, arg: arg)
     "Unmanaged<\(raw: cls)>.fromOpaque(\(raw: arg).pointee.swift_ptr).takeUnretainedValue()"
 }
+/// `__self__` as the plain object pointer the protocol's methods take.
+fileprivate let selfPointer = "unsafeBitCast(__self__, to: PyPointer.self)"
+
+/// The slots follow `PyAsyncProtocol`, method for method.
 extension PyAsyncMethodsGenerator {
-    
-    
     
     struct _am_await: PyAsyncMethodProtocol {
         let label = "am_await"
         let cls: String
         let type: PyType_typedefs = .unaryfunc
         
-        
         func closureExpr() -> ClosureExprSyntax {
             .unaryfunc {
                 """
                 if let __self__ {
-                    \(raw: unPackSelf(cls)).__am_await__(_self_: __self__)
+                    \(raw: unPackSelf(cls)).__await__(__self__: \(raw: selfPointer))
                 } else { nil }
                 """
             }
@@ -111,7 +112,7 @@ extension PyAsyncMethodsGenerator {
         
         func _protocol() -> FunctionDeclSyntax {
             try! .init("""
-            func __am_await__() -> PyPointer?
+            func __await__(__self__: PyPointer) -> PyPointer?
             """)
         }
     }
@@ -125,7 +126,7 @@ extension PyAsyncMethodsGenerator {
             .unaryfunc {
                 """
                 if let __self__ {
-                    \(raw: unPackSelf(cls)).__am_aiter__(_self_: __self__)
+                    \(raw: unPackSelf(cls)).__aiter__(__self__: \(raw: selfPointer))
                 } else { nil }
                 """
             }
@@ -133,7 +134,7 @@ extension PyAsyncMethodsGenerator {
         
         func _protocol() -> FunctionDeclSyntax {
             try! .init("""
-            func __am_aiter__() -> PyPointer?
+            func __aiter__(__self__: PyPointer) -> PyPointer?
             """)
         }
     }
@@ -147,7 +148,7 @@ extension PyAsyncMethodsGenerator {
             .unaryfunc {
                 """
                 if let __self__ {
-                    \(raw: unPackSelf(cls)).__am_anext__(_self_: __self__)
+                    \(raw: unPackSelf(cls)).__anext__()
                 } else { nil }
                 """
             }
@@ -155,32 +156,8 @@ extension PyAsyncMethodsGenerator {
         
         func _protocol() -> FunctionDeclSyntax {
             try! .init("""
-            func __am_anext__() -> PyPointer?
+            func __anext__() -> PyPointer?
             """)
         }
     }
-    
-    struct _am_send: PyAsyncMethodProtocol {
-        let label = "am_send"
-        let cls: String
-        let type: PyType_typedefs = .sendfunc
-        
-        func closureExpr() -> ClosureExprSyntax {
-            .sendfunc {
-                """
-                if let __self__, let args {
-                    \(raw: unPackSelf(cls)).__am_send__(args, kw).result()
-                } else { PYGEN_ERROR }
-                """
-            }
-        }
-        func _protocol() -> FunctionDeclSyntax {
-            try! .init("""
-            func __am_send__(_ arg: PyPointer?,_ kwargs: UnsafeMutablePointer<PyPointer?>?) -> PySendResultFlag
-            """)
-        }
-    }
-    
-    
 }
-
