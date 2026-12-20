@@ -61,6 +61,9 @@ struct PySwiftTesterModule: PyModuleProtocol {
         GraphNodeTestClass.self,
         ContainerTestClass.self,
         SequenceTestClass.self,
-        ClosureTestClass.self
+        ClosureTestClass.self,
+        PointerInitTestClass.self,
+        OptionalPointerInitTestClass.self,
+        ThrowingPointerInitTestClass.self
     ]
 }

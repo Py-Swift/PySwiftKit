@@ -51,6 +51,12 @@ public class ObjectInitializer {
         return false
     }
     
+    /// The initializer has one parameter, and it is a Python object, taken as it is.
+    var oneArgIsPyPointer: Bool {
+        guard filteredParameters.count == 1, let parameter = filteredParameters.first else { return false }
+        return parameter.type.isPyPointer || parameter.type.isOptPyPointer
+    }
+    
     var canThrow: Bool {
    
         
@@ -169,29 +175,21 @@ extension ObjectInitializer {
                 
                     if let parameter = filteredParameters.first {
                         let name = parameter.secondName ?? parameter.firstName
-                        if options.contains(.pySerialize_init) {
+                        if oneArgIsPyPointer {
+                            // The item is used as it is, so a missing one is the
+                            // only way this can fail: no argument was passed.
+                            GuardStmtSyntax(
+                                conditions: .init { "let \(name.text) = PySwiftKit.PyTuple_GetItem(__arg__!, 0)".expr },
+                                elseKeyword: .keyword(.else, leadingTrivia: .space),
+                                body: nargsErrorBody
+                            )
+                        } else {
                             VariableDeclSyntax(
                                 .var,
                                 name: .init(stringLiteral: name.text),
                                 type: .init(type: parameter.type),
-                                initializer: .init(value: "try PySwiftKit.PyTuple_GetItem(\(ForceUnwrapExprSyntax(expression: "__arg__".expr).description), 0)".expr)
+                                initializer: .init(value: "try PySerializing.PyTuple_GetItem(\(ForceUnwrapExprSyntax(expression: "__arg__".expr).description), index: 0)".expr)
                             )
-                        } else {
-                            if parameter.type.isOptPyPointer || parameter.type.isPyPointer {
-                                VariableDeclSyntax(
-                                    .var,
-                                    name: .init(stringLiteral: name.text),
-                                    type: .init(type: parameter.type),
-                                    initializer: .init(value: "try PySwiftKit.PyTuple_GetItem(\( ForceUnwrapExprSyntax(expression: "__arg__".expr).description), 0)".expr)
-                                )
-                            } else {
-                                VariableDeclSyntax(
-                                    .var,
-                                    name: .init(stringLiteral: name.text),
-                                    type: .init(type: parameter.type),
-                                    initializer: .init(value: "try PySerializing.PyTuple_GetItem(\(ForceUnwrapExprSyntax(expression: "__arg__".expr).description), index: 0)".expr)
-                                )
-                            }
                             //                        VariableDeclSyntax(
                             //                            .var,
                             //                            name: .init(stringLiteral: name.text),
@@ -222,8 +220,11 @@ extension ObjectInitializer {
             // if @PyInit detected
             if pyInit {
                 // if init or an argument can throw when error  
-                if self.canThrow {
-                    DoStmtSyntax(body: .init(statements: code), catchClauses: pcount == 1 ? oneArgCatchClauses : .standardPyCatchClauses)
+                if oneArgIsPyPointer, !funcThrows {
+                    // Nothing in there throws: the object is passed on as it is.
+                    code
+                } else if self.canThrow {
+                    DoStmtSyntax(body: .init(statements: code), catchClauses: pcount == 1 && !oneArgIsPyPointer ? oneArgCatchClauses : .standardPyCatchClauses)
                     ReturnStmtSyntax(expression: (-1).makeLiteralSyntax())
                 } else {
                     code

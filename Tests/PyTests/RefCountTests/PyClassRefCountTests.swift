@@ -132,6 +132,59 @@ final class PyClassLifecycleRefCountTests: XCTestCase {
         """)
     }
 
+    /// An init whose one parameter is a Python object.
+    func test_init_with_one_object_argument() throws {
+        try initPy()
+        runPython("""
+        a, b = Probe(), Probe()
+        holder = PointerInitTestClass(a)
+        assert holder.get() is a
+        assert sys.getrefcount(a) == sys.getrefcount(b) + 1, "the instance keeps exactly one reference"
+        holder.__init__(b)
+        assert holder.get() is b
+        assert sys.getrefcount(a) == sys.getrefcount(b) - 1, "the first object was let go"
+        del holder
+
+        maybe = OptionalPointerInitTestClass(a)
+        assert maybe.get() is a
+        assert OptionalPointerInitTestClass(None).get() is None
+        del maybe
+
+        assert_balanced("object init", lambda: PointerInitTestClass(a), a)
+        assert_balanced("object init, then get", lambda: PointerInitTestClass(a).get(), a)
+        assert_balanced("optional object init", lambda: (OptionalPointerInitTestClass(a).get(), OptionalPointerInitTestClass(None).get()), a)
+        assert_no_growth("object init", lambda: (PointerInitTestClass(a), OptionalPointerInitTestClass(a), OptionalPointerInitTestClass(None)))
+
+        assert ThrowingPointerInitTestClass(a).get() is a
+        assert_balanced("throwing object init", lambda: ThrowingPointerInitTestClass(a).get(), a)
+        assert_raises("throwing object init", "SwiftError", lambda: ThrowingPointerInitTestClass(None), "None is not kept")
+        assert_no_growth("throwing object init", lambda: (ThrowingPointerInitTestClass(a), swallow(lambda: ThrowingPointerInitTestClass(None))))
+
+        seen = weakref.ref(a)
+        holder = PointerInitTestClass(a)
+        del a
+        assert seen() is not None, "the instance should keep its object alive"
+        del holder
+        assert seen() is None, "the instance kept its object alive after it was freed"
+        """)
+    }
+
+    /// The same inits called with no argument at all.
+    func test_init_with_one_object_argument_missing() throws {
+        try initPy()
+        runPython("""
+        assert_raises("object init", TypeError, lambda: PointerInitTestClass(), "PointerInitTestClass() takes 1 argument (target)")
+        assert_raises("optional object init", TypeError, lambda: OptionalPointerInitTestClass(), "OptionalPointerInitTestClass() takes 1 argument (target)")
+        assert_raises("throwing object init", TypeError, lambda: ThrowingPointerInitTestClass(), "ThrowingPointerInitTestClass() takes 1 argument (object)")
+        def failed_inits():
+            swallow(lambda: PointerInitTestClass())
+            swallow(lambda: OptionalPointerInitTestClass())
+            swallow(lambda: ThrowingPointerInitTestClass())
+            sys.last_exc = sys.last_value = sys.last_traceback = sys.last_type = None
+        assert_no_growth("object init without its argument", failed_inits)
+        """)
+    }
+
     func test_init_that_fails_leaves_nothing_behind() throws {
         try initPy()
         runPython("""

@@ -211,3 +211,61 @@ final class ThrowingInitTestClass: @unchecked Sendable {
     @PyMethod
     func get_size() -> Int { size }
 }
+
+/// A class whose `__init__` takes one Python object and keeps it.
+@PyClass
+final class PointerInitTestClass: @unchecked Sendable {
+
+    private let target: PyPointer
+
+    @PyInit
+    init(target: PyPointer) {
+        self.target = target.newRef
+    }
+
+    deinit {
+        target.decRef()
+    }
+
+    @PyMethod
+    func get() -> PyPointer { target.newRef }
+}
+
+/// A class whose `__init__` takes one Python object that may be `None`.
+@PyClass
+final class OptionalPointerInitTestClass: @unchecked Sendable {
+
+    private let target: PyPointer?
+
+    @PyInit
+    init(target: PyPointer?) {
+        self.target = target?.newRef
+    }
+
+    deinit {
+        target?.decRef()
+    }
+
+    @PyMethod
+    func get() -> PyPointer? { target?.newRef }
+}
+
+/// A class whose `__init__` takes one Python object and can fail.
+@PyClass
+final class ThrowingPointerInitTestClass: @unchecked Sendable {
+
+    private let target: PyPointer
+
+    @PyInit
+    init(object: PyPointer) throws {
+        guard object != PyPointer.None else { throw FixtureError.detailed(reason: "None is not kept") }
+        self.target = object.newRef
+    }
+
+    deinit {
+        target.decRef()
+    }
+
+    @PyMethod
+    func get() -> PyPointer { target.newRef }
+}

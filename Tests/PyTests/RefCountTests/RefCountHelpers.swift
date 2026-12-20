@@ -105,6 +105,7 @@ import sys, gc, weakref
 import pyswiftwrapper
 from pyswiftwrapper import RefCountTestClass, ThrowingInitTestClass, GraphNodeTestClass, ContainerTestClass
 from pyswiftwrapper import SequenceTestClass, ClosureTestClass, NumericTestClass
+from pyswiftwrapper import PointerInitTestClass, OptionalPointerInitTestClass, ThrowingPointerInitTestClass
 import pyswiftmainactor
 from pyswiftmainactor import MainActorMethodTestClass, MainActorSlotTestClass
 
