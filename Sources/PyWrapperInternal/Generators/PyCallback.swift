@@ -279,57 +279,44 @@ extension PyCallGenerator {
     }
     
     private var code: CodeBlockItemListSyntax {
-        //let manyArgs = arg_count > 1
+        // Everything taken before the call is given back by a `defer`, so the
+        // paths that leave early (Python raised, the result does not convert)
+        // release the same things as the one that returns.
         return .init {
             if gil {
                 "let gil = PyGIL_Released() ? PyGILState_Ensure() : nil"
+                "defer { if let gil { PyGILState_Release(gil) } }"
+            }
+            if once {
+                // Its one call, whether or not Python raises in it.
+                "defer { \(call_target.decref()) }"
             }
             pre_call
+            if arg_count > 0 {
+                DeferStmtSyntax { post_call }
+            }
             GuardStmtSyntax(conditions: condition, elseKeyword: .keyword(.else, leadingTrivia: .space)) {
-                "PyErr_Print()"
-                post_call
-                if gil {
-                    "if let gil { PyGILState_Release(gil) }"
-                }
-                if returnType != nil {
-                    if funcThrows {
-                        "throw PyStandardException.typeError"
-                    } else {
-                        "fatalError()"
-                    }
+                if funcThrows {
+                    // Kept for Python: it gets this exception, not a placeholder.
+                    "throw PyStandardException.typeError.capturingPythonError()"
                 } else {
-                    if funcThrows {
-                        "throw PyStandardException.typeError"
+                    "PyErr_Print()"
+                    if returnType != nil {
+                        "fatalError()"
                     } else {
                         "return"
                     }
                 }
-                
-            }
-            post_call
-            if once {
-                call_target.decref()
             }
             if let returnType {
                 if returnType.isPyPointer {
-                    if gil {
-                        "if let gil { PyGILState_Release(gil) }"
-                    }
                     "return result"
                 } else {
-                    "let _result = try \(raw: returnType).casted(from: result)"
-                    "Py_DecRef(result)"
-                    if gil {
-                        "if let gil { PyGILState_Release(gil) }"
-                    }
-                    "return _result"
+                    "defer { Py_DecRef(result) }"
+                    "return try \(raw: returnType).casted(from: result)"
                 }
-                
             } else {
                 "Py_DecRef(result)"
-                if gil {
-                    "if let gil { PyGILState_Release(gil) }"
-                }
             }
         }
     }

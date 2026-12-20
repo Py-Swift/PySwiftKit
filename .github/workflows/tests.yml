@@ -1,0 +1,74 @@
+# Runs the test suite on every commit to master and on every pull request
+# into master.
+#
+# To make a pull request wait for it, require the "Tests" check on master
+# (Settings > Branches, or a ruleset).
+
+name: Tests
+
+on:
+  push:
+    branches: ["master"]
+  pull_request:
+    branches: ["master"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer commit on the same branch or pull request replaces the run in progress.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    env:
+      # Development mode: links the Python.xcframework that the CPython package
+      # ships, so no Python has to be built here.
+      PSK_DEVELOPMENT: "1"
+      # Where Tests/PyTests/InitPython.swift looks for Python's standard library.
+      PYTHON_STDLIB: /Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      # The tests start an interpreter on the standard library of a Python 3.13
+      # installed from python.org. If this runner's Python lives somewhere else,
+      # link it there.
+      - name: Python standard library where the tests look for it
+        run: |
+          if [ ! -d "$PYTHON_STDLIB/lib-dynload" ]; then
+            stdlib="$(python3 -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')"
+            echo "linking $PYTHON_STDLIB -> $stdlib"
+            sudo mkdir -p "$(dirname "$PYTHON_STDLIB")"
+            sudo ln -sfn "$stdlib" "$PYTHON_STDLIB"
+          fi
+          ls "$PYTHON_STDLIB/lib-dynload" | head -3
+
+      - name: Versions
+        run: |
+          swift --version
+          python3 --version
+
+      # No build cache on purpose: SwiftPM does not expand macros again when
+      # only the generators changed, and a cached build would then test the
+      # old generated code.
+      - name: Build
+        run: swift build --build-tests
+
+      - name: Test
+        run: swift test --skip-build

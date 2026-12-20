@@ -85,7 +85,7 @@ extension Date: PyDeserialize {
                 throw PyStandardException.unicodeError
             }
             return date
-        default: throw PyStandardException.typeError
+        default: throw pyCastError(expected: "datetime, float or str", got: object)
         }
         
     }
@@ -104,7 +104,7 @@ extension Date: PyDeserialize {
                 throw PyStandardException.unicodeError
             }
             return date
-        default: throw PyStandardException.typeError
+        default: throw pyCastError(expected: "datetime, float or str", got: object)
         }
         
     }

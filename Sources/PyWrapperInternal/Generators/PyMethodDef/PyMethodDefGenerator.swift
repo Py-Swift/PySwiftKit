@@ -257,7 +257,8 @@ extension PyMethodDefGenerator {
                 }
             }),
             kwargs: kwarg_option(f: f),
-            base_type: base_type
+            base_type: base_type,
+            name: f.name.text
         ).output
     return .init {
         LabeledExprSyntax(leadingTrivia: .newline ,label: "name", colon: .colonToken(), expression: f.name.text.makeLiteralSyntax())

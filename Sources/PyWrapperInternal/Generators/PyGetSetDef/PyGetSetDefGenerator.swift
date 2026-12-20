@@ -18,6 +18,8 @@ public struct PyGetSetDefGenerator {
     var py_name: String?
     var type: TypeSyntax = .pyPointer
     var read_only: Bool = false
+    /// The property has storage of its own (no getter): it is what holds the value.
+    var is_stored: Bool = true
     
     
     init(cls: TypeSyntax, decl: VariableDeclSyntax) {
@@ -47,8 +49,15 @@ public struct PyGetSetDefGenerator {
                         }
                         //$0.accessorSpecifier.text == "set"
                     })
+                    is_stored = !acclist.contains(where: {
+                        switch $0.accessorSpecifier.text {
+                        case "willSet", "didSet": false
+                        default: true
+                        }
+                    })
                 case .getter(_):
                     read_only = true
+                    is_stored = false
                 default:
                     fatalError("PyGetSetDefGenerator.init -> \(self)")
                 }
@@ -69,29 +78,46 @@ public struct PyGetSetDefGenerator {
     var get_code: CodeBlockItemListSyntax {
         .init {
             "guard let __self__ else { return nil }"
-            ReturnStmtSyntax(
-                expression:  MemberAccessExprSyntax(
-                    base: cast_cls,
-                    name: "\(raw: name).pyPointer()"
+            if type.isPyPointer && !is_stored {
+                // A getter returns a reference of its own, as a method does.
+                if type.isOptPyPointer {
+                    "return \(cast_cls).\(name) ?? .None"
+                } else {
+                    "return \(cast_cls).\(name)"
+                }
+            } else {
+                // Converted values are new objects; a stored PyPointer stays
+                // with the property, Python gets a reference of its own.
+                ReturnStmtSyntax(
+                    expression:  MemberAccessExprSyntax(
+                        base: cast_cls,
+                        name: "\(raw: name).pyPointer()"
+                    )
                 )
-            )
+            }
         }
     }
     
     var set_code: CodeBlockItemListSyntax {
         .init {
             "guard let __self__, let __arg__ else { return 0 }"
-            if type.canThrow {
-                
+            if type.isPyPointer && is_stored {
+                // The property is the owner: it takes a reference to the new
+                // value and lets go of the one it held.
+                "let __target__ = \(cast_cls)"
+                "let __old__ = __target__.\(name)"
+                "__target__.\(name) = Py_NewRef(__arg__)"
+                "Py_DecRef(__old__)"
+            } else {
+                InfixOperatorExprSyntax(
+                    leftOperand: MemberAccessExprSyntax(
+                        base: cast_cls,
+                        name: name
+                    ),
+                    operator: "= ".expr,
+                    rightOperand: handleTypes(type, nil)
+                )
             }
-            InfixOperatorExprSyntax(
-                leftOperand: MemberAccessExprSyntax(
-                    base: cast_cls,
-                    name: name
-                ),
-                operator: "= ".expr,
-                rightOperand: handleTypes(type, nil)
-            )
             ReturnStmtSyntax(expression: 0.makeLiteralSyntax())
         }
     }
@@ -164,7 +190,7 @@ extension PyGetSetDefGenerator {
             .getset_setter(newValue: "__arg__") {
                 if type.canThrow {
                     DoStmtSyntax(body: .init(statements: code), catchClauses: .standardPyCatchClauses)
-                    "return 0"
+                    "return -1"
                 } else {
                     code
                 }

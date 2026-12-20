@@ -143,7 +143,12 @@ class HelloWorld {
     
     @PyInit
     init(callback: PyPointer) {
-        _callback = callback
+        // Arguments are borrowed: take a reference to keep one.
+        _callback = callback.newRef
+    }
+    
+    deinit {
+        _callback.decRef()
     }
     
     @PyMethod
@@ -172,6 +177,51 @@ hw.send_string("Hello")
 hw = HelloWorld(lambda text: print(text))
 hw.send_string("Hello")
 ```
+
+### Errors
+
+When Swift throws, Python gets an exception it can catch, with a message that says what went wrong:
+
+```python
+try:
+    device.set_volume("loud")        # func set_volume(_ level: Int)
+except TypeError as error:
+    print(error)                     # expected int, got str
+
+try:
+    device.connect()                 # throws NetworkError.timeout(seconds: 30)
+except Exception as error:
+    print(type(error).__name__, error)   # SwiftError NetworkError.timeout(seconds: 30)
+```
+
+| Swift throws | Python gets |
+|---|---|
+| a value of the wrong type in an argument, property or callback result | `TypeError: expected <type>, got <type>` |
+| a `PyStandardException` case | that Python exception (`.valueError` → `ValueError`) |
+| a type conforming to `PyException` | the class its `pyException()` returns |
+| any other `Error` | `SwiftError`, with `errorDescription`, the `NSError` description, the `description`, or the value spelled out |
+| an error from a `@PyCall` whose Python function raised | the exception the Python function raised, unchanged |
+
+To choose the message yourself, set it before throwing:
+
+```swift
+PyStandardException.valueError.setException("volume must be between 0 and 100")
+throw PyStandardException.valueError
+```
+
+### Raw Python objects
+
+`PyPointer` arguments are borrowed for the length of the call, and a `PyPointer` a method returns is handed over to Python. Keep one with `newRef`, let go of it with `decRef()`:
+
+```swift
+@PyMethod
+func remember(_ obj: PyPointer) { kept = obj.newRef }
+
+@PyMethod
+func recall() -> PyPointer { kept.newRef }
+```
+
+A stored `@PyProperty` of type `PyPointer` owns its value: assigning from Python takes a reference and releases the previous one, so release the last one in `deinit`.
 
 ## 🔄 Type Conversions
 

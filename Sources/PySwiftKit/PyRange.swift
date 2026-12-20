@@ -14,17 +14,17 @@ nonisolated(unsafe) let PyRange = {
 
 public func PyRange_new(start: Int, stop: Int) throws -> PyPointer {
     
+    let pystart = PyLong_FromLong(start)
+    let pystop = PyLong_FromLong(stop)
+    defer {
+        Py_DecRef(pystart)
+        Py_DecRef(pystop)
+    }
     guard
-        let pystart = PyLong_FromLong(start),
-        let pystop = PyLong_FromLong(stop),
+        let pystart, let pystop,
         let pyrange = PyObject_Vectorcall(PyRange, [pystart, pystop], 2, nil)
     else {
-        PyErr_Print()
-        throw PyStandardException.typeError
+        throw PyErrorNote.capturing(.typeError)
     }
-    
-    Py_DecRef(pystart)
-    Py_DecRef(pystop)
-    
     return pyrange
 }

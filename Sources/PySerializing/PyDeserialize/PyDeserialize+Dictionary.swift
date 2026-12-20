@@ -10,7 +10,7 @@ import PySwiftKit
 extension Dictionary: PyDeserialize where Key: PyDeserialize,  Value: PyDeserialize {
     
     public static func casted(from object: PyPointer) throws -> Dictionary<Key, Value> {
-        guard PyObject_TypeCheck(object, .PyDict) else { throw PyStandardException.typeError }
+        guard PyObject_TypeCheck(object, .PyDict) else { throw pyCastError(expected: "dict", got: object) }
         var d: [Key:Value] = .init()
         var pos: Int = 0
         var key: PyPointer?
@@ -41,7 +41,7 @@ extension Dictionary: PyDeserialize where Key: PyDeserialize,  Value: PyDeserial
 extension Dictionary where Key: PyDeserialize,  Value == PyPointer {
     
     public static func casted(from object: PyPointer) throws -> Dictionary<Key, Value> {
-        guard PyObject_TypeCheck(object, .PyDict) else { throw PyStandardException.typeError }
+        guard PyObject_TypeCheck(object, .PyDict) else { throw pyCastError(expected: "dict", got: object) }
         var d: [Key:Value] = .init()
         var pos: Int = 0
         var key: PyPointer?

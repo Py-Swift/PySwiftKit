@@ -420,7 +420,7 @@ withGIL {
 
 ### Configuration Files
 - `Package.swift` - SPM manifest with `local`/`dev_mode` flags, Swift 5 language mode settings
-- `.github/workflows/swift.yml` - CI configuration (builds on macOS 13 with Xcode 15)
+- `.github/workflows/tests.yml` - CI: runs the test suite on commits to `master` and on pull requests into it (macOS 26, latest stable Xcode, `PSK_DEVELOPMENT=1`)
 
 ## External Dependencies
 

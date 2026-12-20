@@ -82,50 +82,35 @@ extension PyCallableProtocol {
     }
     
     var code: CodeBlockItemListSyntax {
-        //let manyArgs = parameters_count > 1
+        // Everything taken before the call is given back by a `defer`, so a
+        // result that does not convert is released like one that does.
         return .init {
             if gil {
                 "let gil = PyGILState_Ensure()"
+                "defer { PyGILState_Release(gil) }"
             }
             pre_call
+            if parameters_count > 0 {
+                DeferStmtSyntax { post_call }
+            }
             GuardStmtSyntax(conditions: condition, elseKeyword: .keyword(.else, leadingTrivia: .space)) {
                 "PyErr_Print()"
-                post_call
-                if gil {
-                    "PyGILState_Release(gil)"
-                }
                 if returnType != nil {
                     "fatalError()"
                 } else {
                     "return"
                 }
-                
             }
-            post_call
             if let returnType {
                 if returnType.isPyPointer {
-                    if gil {
-                        "PyGILState_Release(gil)"
-                    }
                     "return result"
                 } else {
-                    "let _result = try #PyCasted(result, to: \(raw: returnType).self)"
-                    "Py_DecRef(result)"
-                    if gil {
-                        "PyGILState_Release(gil)"
-                    }
-                    "return _result"
+                    "defer { Py_DecRef(result) }"
+                    "return try #PyCasted(result, to: \(raw: returnType).self)"
                 }
-                
-                    
-                
             } else {
                 "Py_DecRef(result)"
-                if gil {
-                    "PyGILState_Release(gil)"
-                }
             }
-            
         }
     }
     

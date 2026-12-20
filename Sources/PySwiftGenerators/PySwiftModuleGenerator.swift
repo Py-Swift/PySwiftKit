@@ -200,13 +200,16 @@ struct PySwiftModuleGenerator: MemberMacro {
         
         let customSlotsSymbol: String? = classes.isEmpty ? nil : "py_module_slots"
         
+        // The module's tables follow the isolation of the module's own declaration.
+        let isolation: PyClass.ActorIsolation = structDecl.isMainActor ? .mainActor : .nonisolated
+        
         var output: [DeclSyntax] = [
-            PyMethods(cls: module_name.text, input: module_functions, module_or_class: true, base_type: .none, swift_mode: .v5).output,
-            .init(PyModule(name: _module_name, classes: [], module_count: module_functions.count, customSlotsSymbol: customSlotsSymbol).variDecl),
+            PyMethods(cls: module_name.text, input: module_functions, module_or_class: true, base_type: .none, swift_mode: .v5, isolation: isolation).output,
+            .init(PyModule(name: _module_name, classes: [], module_count: module_functions.count, customSlotsSymbol: customSlotsSymbol, isolation: isolation).variDecl),
             "public static let py_name = \(literal: _module_name)",
         ]
         
-        output.append(contentsOf: processPyModuleImportFunc(classes: classes))
+        output.append(contentsOf: processPyModuleImportFunc(classes: classes, isolation: isolation))
         
         if !node_info.py_modules_exist {
             let sub_names = getSubmodules(declaration: structDecl).map { sub_decl in
@@ -235,7 +238,7 @@ struct PySwiftModuleGenerator: MemberMacro {
     /// `PyModule_AddType` (which requires a real module) cannot run here. Instead the types
     /// are registered in a per-module `Py_mod_exec` slot, which CPython invokes with the
     /// actual module object during import.
-    fileprivate static func processPyModuleImportFunc(classes: [String]) -> [DeclSyntax] {
+    fileprivate static func processPyModuleImportFunc(classes: [String], isolation: PyClass.ActorIsolation) -> [DeclSyntax] {
         let initDecl: DeclSyntax = """
         public static let py_init: PythonModuleImportFunc = {
             PyModuleDef_Init(.init(&py_module))
@@ -257,7 +260,7 @@ struct PySwiftModuleGenerator: MemberMacro {
         """
         
         let slotsDecl: DeclSyntax = """
-        nonisolated(unsafe) static var py_module_slots: [PyModuleDef_Slot] = [
+        \(raw: isolation == .mainActor ? "@MainActor" : "nonisolated(unsafe)") static var py_module_slots: [PyModuleDef_Slot] = [
             .init(slot: Py_mod_exec, value: unsafeBitCast(PyModuleDef.emptyPackagePath, to: UnsafeMutableRawPointer.self)),
             .init(slot: Py_mod_exec, value: unsafeBitCast(py_module_exec, to: UnsafeMutableRawPointer.self)),
             .init()
@@ -278,7 +281,7 @@ enum PyModuleError: Error {
 
 
 extension ExtensionDeclSyntax {
-    static func pyModuleExtension(struct_name: String, py_name: String, py_classes:  VariableDeclSyntax?, members: MemberBlockItemListSyntax?) -> ExtensionDeclSyntax {
+    static func pyModuleExtension(struct_name: String, py_name: String, py_classes:  VariableDeclSyntax?, members: MemberBlockItemListSyntax?, isolation: PyClass.ActorIsolation) -> ExtensionDeclSyntax {
         let classes = py_classes?.bindings.first?.initializer?.value.as(ArrayExprSyntax.self)?.elements.compactMap({ element in
             element.expression.as(MemberAccessExprSyntax.self)!.base!.as(DeclReferenceExprSyntax.self)!.baseName.text
         }) ?? []
@@ -299,8 +302,8 @@ extension ExtensionDeclSyntax {
         
         
         return .init(extendedType: struct_name.typeSyntax()) {
-            PyMethods(cls: struct_name, input: module_functions, module_or_class: true, base_type: .none, swift_mode: .v5).output
-            PyModule(name: py_name, classes: [], module_count: module_functions.count).variDecl
+            PyMethods(cls: struct_name, input: module_functions, module_or_class: true, base_type: .none, swift_mode: .v5, isolation: isolation).output
+            PyModule(name: py_name, classes: [], module_count: module_functions.count, isolation: isolation).variDecl
             "public static let py_name = \(literal: py_name)"
 #if !PIP_MODE
             """
@@ -379,13 +382,15 @@ extension PySwiftModuleGenerator: ExtensionMacro {
             let module_name = decl.name.text
             let py_module_name = decl.name.text
             let members = decl.memberBlock.members
+            let isolation: PyClass.ActorIsolation = decl.isMainActor ? .mainActor : .nonisolated
             if let parent {
                 output.append(
                     .pyModuleExtension(
                         struct_name: "\(parent).\(module_name)",
                         py_name: py_module_name,
                         py_classes: classes_decl,
-                        members: members
+                        members: members,
+                        isolation: isolation
                     )
                 )
             } else {
@@ -394,7 +399,8 @@ extension PySwiftModuleGenerator: ExtensionMacro {
                         struct_name: module_name,
                         py_name: py_module_name,
                         py_classes: classes_decl,
-                        members: members
+                        members: members,
+                        isolation: isolation
                     )
                 )
             }
@@ -467,7 +473,8 @@ extension PySwiftModuleGenerator: ExtensionMacro {
                 struct_name: module_name,
                 py_name: module_name.camelCaseToSnakeCase(),
                 py_classes: classes_decl,
-                members: members
+                members: members,
+                isolation: declaration.attributes.isMainActor ? .mainActor : .nonisolated
             )
         ]
         

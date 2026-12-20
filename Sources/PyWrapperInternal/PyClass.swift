@@ -133,15 +133,15 @@ extension PyClass {
         let base_methods = bases.lazy.compactMap {[unowned self] base -> VariableDeclSyntax? in
             switch base {
             case .async:
-                    PyAsyncMethodsGenerator(cls: name, swift_mode: swift_mode).variDecl
+                    PyAsyncMethodsGenerator(cls: name, swift_mode: swift_mode, isolation: isolation).variDecl
             case .sequence:
-                PySequenceMethodsGenerator(cls: name, swift_mode: swift_mode).variDecl
+                PySequenceMethodsGenerator(cls: name, swift_mode: swift_mode, isolation: isolation).variDecl
             case .mapping:
-                PyMappingMethodsGenerator(cls: name, swift_mode: swift_mode).variDecl
+                PyMappingMethodsGenerator(cls: name, swift_mode: swift_mode, isolation: isolation).variDecl
             case .buffer:
                 nil
             case .number:
-                PyNumberMethodsGenerator(cls: name, external: false, swift_mode: swift_mode).variDecl
+                PyNumberMethodsGenerator(cls: name, external: false, swift_mode: swift_mode, isolation: isolation).variDecl
             case .hash:
                 tp_hash(target: name)
             case .str:
@@ -169,15 +169,15 @@ extension PyClass {
                 for base in self.bases {
                     switch base {
                     case .async:
-                        PyAsyncMethodsGenerator(cls: name, swift_mode: swift_mode).variDecl
+                        PyAsyncMethodsGenerator(cls: name, swift_mode: swift_mode, isolation: isolation).variDecl
                     case .sequence:
-                        PySequenceMethodsGenerator(cls: name, swift_mode: swift_mode).variDecl
+                        PySequenceMethodsGenerator(cls: name, swift_mode: swift_mode, isolation: isolation).variDecl
                     case .mapping:
-                        PyMappingMethodsGenerator(cls: name, swift_mode: swift_mode).variDecl
+                        PyMappingMethodsGenerator(cls: name, swift_mode: swift_mode, isolation: isolation).variDecl
                     case .buffer:
                         ""
                     case .number:
-                        PyNumberMethodsGenerator(cls: name, external: false, swift_mode: swift_mode).variDecl
+                        PyNumberMethodsGenerator(cls: name, external: false, swift_mode: swift_mode, isolation: isolation).variDecl
                     case .hash:
                         tp_hash(target: name)
                     case .str:
@@ -214,15 +214,15 @@ extension PyClass {
             contentsOf: self.bases.compactMap{ base -> VariableDeclSyntax? in
                 switch base {
                 case .async:
-                    PyAsyncMethodsGenerator(cls: name, external: true, swift_mode: swift_mode).variDecl
+                    PyAsyncMethodsGenerator(cls: name, external: true, swift_mode: swift_mode, isolation: isolation).variDecl
                 case .sequence:
-                    PySequenceMethodsGenerator(cls: name, external: true, swift_mode: swift_mode).variDecl
+                    PySequenceMethodsGenerator(cls: name, external: true, swift_mode: swift_mode, isolation: isolation).variDecl
                 case .mapping:
-                    PyMappingMethodsGenerator(cls: name, external: true, swift_mode: swift_mode).variDecl
+                    PyMappingMethodsGenerator(cls: name, external: true, swift_mode: swift_mode, isolation: isolation).variDecl
                 case .buffer:
-                    PyBufferGenerator(cls: name, external: true, swift_mode: swift_mode).variDecl
+                    PyBufferGenerator(cls: name, external: true, swift_mode: swift_mode, isolation: isolation).variDecl
                 case .number:
-                    PyNumberMethodsGenerator(cls: name, external: true, swift_mode: swift_mode).variDecl
+                    PyNumberMethodsGenerator(cls: name, external: true, swift_mode: swift_mode, isolation: isolation).variDecl
                 case .hash:
                     _tp_hash(target: name)
                 case .str:
@@ -342,6 +342,7 @@ public extension PyClass {
             if let ptr = s?.pointee.swift_ptr {
             Unmanaged<\(target ?? name)>.fromOpaque(ptr).release()
             }
+            PySwiftObject_Free(s)
             }
             """)).with(\.trailingTrivia, .newlines(2))
         )
@@ -357,6 +358,7 @@ public extension PyClass {
             if let ptr = s?.pointee.swift_ptr {
             Unmanaged<\(target ?? name)>.fromOpaque(ptr).release()
             }
+            PySwiftObject_Free(s)
             }
             """)).with(\.trailingTrivia, .newlines(2))
         )
@@ -412,16 +414,10 @@ public extension PyClass {
         """
     }
     
+    /// The modifiers of the `str`, `repr`, `hash` and iterator slots: the
+    /// class's own isolation, as its other slots and tables have.
     fileprivate var base_modifiers: DeclModifierListSyntax {
-        var base = DeclModifierListSyntax()
-        switch swift_mode {
-            case .v5: break
-            case .v6:
-                //base.append(.MainActor)
-            break
-        }
-        base.append(.nonisolated_unsafe)
-        return base
+        [isolation.declModifier]
     }
     
     func tp_hash(target: String) -> VariableDeclSyntax {

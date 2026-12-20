@@ -29,6 +29,9 @@ public class PyClossure {
     
     let base_type: PyTypeObjectBaseType
     
+    /// The function's name in Python, for the messages of the errors it raises.
+    var name: String?
+    
     public init(
         par_count: Int,
         callExpr: FunctionCallExprSyntax,
@@ -38,8 +41,10 @@ public class PyClossure {
         return_type: TypeSyntax? = nil,
         ex_parameters: [String] = [],
         kwargs: Kwargs = .none,
-        base_type: PyTypeObjectBaseType
+        base_type: PyTypeObjectBaseType,
+        name: String? = nil
     ) {
+        self.name = name
         self.par_count = switch base_type {
         case .pyswift(_):
             par_count
@@ -91,7 +96,6 @@ extension PyClossure {
                     }
                 }
             default:
-                ConditionElementSyntax(condition: .expression(" nargs == \(raw: par_count)"))
                 if !no_self {
                     ConditionElementSyntax(condition: .expression(" let __self__"))
                 }
@@ -102,6 +106,17 @@ extension PyClossure {
             }
             
         }
+    }
+    
+    /// Python checks the count itself for no-argument and one-argument
+    /// functions; with a vector of arguments the function has to.
+    var nargs_check: CodeBlockItemSyntax {
+        #"""
+        guard nargs == \#(raw: par_count) else {
+            PyErr_SetString(PyExc_TypeError, "\#(raw: name ?? "function")() takes \#(raw: par_count) arguments (\(nargs) given)")
+            return nil
+        }
+        """#
     }
     
     var extracts: GuardStmtSyntax {
@@ -157,25 +172,26 @@ extension PyClossure {
         } else {
             callExpr
         }
+        let callSource: ExprSyntax = funcThrows ? "try \(callExpr)" : "\(callExpr)"
         let body: CodeBlockSyntax = .init {
             if no_self && par_count == 0 {
                 
             } else {
+                if par_count > 1 {
+                    nargs_check
+                }
                 extracts
             }
             if let return_type {
-                let rtn_call: ExprSyntaxProtocol = switch return_type.kind {
-                case .optionalType:
-                    MemberAccessExprSyntax(base: OptionalChainingExprSyntax(expression: call), name: .identifier("pyPointer()"))
-                default:
-                    if return_type.isPyPointer {
-                        call
-                    } else {
-                        MemberAccessExprSyntax(base: call, name: .identifier("pyPointer()"))
-                    }
+                if return_type.isOptPyPointer {
+                    // The method's own reference is handed on; nil is None.
+                    "return \(callSource) ?? .None"
+                } else if return_type.isPyPointer {
+                    ReturnStmtSyntax(expression: call)
+                } else {
+                    // Optional values convert themselves: nil is None.
+                    "return (\(callSource)).pyPointer()"
                 }
-                    
-                ReturnStmtSyntax(expression: rtn_call)
             } else {
                 call
                 "return .None"

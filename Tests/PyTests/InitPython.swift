@@ -88,6 +88,7 @@ func initPython() {
     
     //PyErr_Print()
     PyImport_AppendInittab(makeCString(from: "pyswiftwrapper"), PySwiftTesterModule.py_init)
+    PyImport_AppendInittab(makeCString(from: "pyswiftmainactor"), MainActorTesterModule.py_init)
     
     //let new_obj = NewPyObject(name: "fib", cls: Int.self, _methods: FibMethods)
     print("Initializing Python runtime...")

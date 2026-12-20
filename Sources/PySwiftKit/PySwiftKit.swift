@@ -27,8 +27,8 @@ public func PyGIL_Released() -> Bool {
 @inlinable
 public func withGIL(handle: @escaping () throws -> Void ) rethrows {
     let gil = PyGILState_Ensure()
+    defer { PyGILState_Release(gil) }
     try handle()
-    PyGILState_Release(gil)
 }
 
 @inlinable
@@ -41,8 +41,8 @@ public func withAutoGIL(handle: @escaping () throws -> Void ) rethrows {
     }
     
     let gil = PyGILState_Ensure()
+    defer { PyGILState_Release(gil) }
     try handle()
-    PyGILState_Release(gil)
 }
 
 

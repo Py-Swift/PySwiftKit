@@ -238,18 +238,28 @@ public func setPyException(type: PyStandardException, message: String) {
     }
 }
 
-nonisolated(unsafe)
-let swiftException = PyErr_NewException("SwiftError", nil, nil)
-
 public extension Error {
+    /// Raises this error in Python as `SwiftError`, with a message that says
+    /// what the error is. A Python error that is already pending is kept.
     func anyErrorException() {
-        localizedDescription.withCString { text in
+        PyErrorNote.clear()
+        if PyErr_Occurred() != nil { return }
+        pyErrorMessage(for: self).withCString { text in
             PyErr_SetString(swiftException, text)
         }
     }
 }
 
 public extension PyStandardException {
+    /// This error, standing in for the Python error that is pending.
+    ///
+    /// The Python error is printed, taken off the error indicator and kept:
+    /// if this error ends up raised in Python, Python gets that same exception
+    /// back. With no Python error pending this is just `self`.
+    func capturingPythonError() -> PyStandardException {
+        PyErrorNote.capturing(self)
+    }
+    
     func setException(_ msg: String) {
         setPyException(type: self, message: msg)
     }

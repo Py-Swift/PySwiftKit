@@ -34,6 +34,16 @@ PySwiftObject* _PySwiftObject_Create(PyTypeObject *type, void *swift_object);
 PyObject* _PySwiftObject_New(PyTypeObject *type);
 PySwiftObject* PySwiftObject_Cast(PyObject* o);
 
+// The end of a tp_dealloc, after the Swift object was released: drops the
+// instance __dict__ and gives the object's memory back through tp_free.
+void PySwiftObject_Free(PySwiftObject *self);
+
+// The datetime.datetime type. datetime.h keeps its imported API in a variable
+// that is private to each file including it, so Swift cannot read the copy
+// another file filled in: this one imports the API itself on first use.
+// NULL, with a Python error set, if the datetime module cannot be imported.
+PyTypeObject* PySwift_DateTimeType(void);
+
 //inline
 void* PyObject_AS_SwiftPtr(PyObject* o);
 

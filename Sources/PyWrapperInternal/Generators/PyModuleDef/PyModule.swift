@@ -15,12 +15,15 @@ public class PyModule {
     /// shared `baseSlots`. Used so a module's types are registered in its own `Py_mod_exec`
     /// slot (multi-phase init), since `PyModule_AddType` needs the real module object.
     let customSlotsSymbol: String?
+    /// The isolation of the module's declaration, which its tables follow.
+    let isolation: PyClass.ActorIsolation
 
-    public init(name: String, classes: [TypeSyntax], module_count: Int, customSlotsSymbol: String? = nil) {
+    public init(name: String, classes: [TypeSyntax], module_count: Int, customSlotsSymbol: String? = nil, isolation: PyClass.ActorIsolation) {
         self.name = name
         self.classes = classes
         self.module_count = module_count
         self.customSlotsSymbol = customSlotsSymbol
+        self.isolation = isolation
     }
 }
 
@@ -45,7 +48,7 @@ extension PyModule {
         
         return .init(
             leadingTrivia: .lineComment("// #### PyModuleDef ####").appending(.newlines(2) as Trivia),
-            modifiers: [.nonisolated_unsafe, .static], .var,
+            modifiers: [isolation.declModifier, .static], .var,
             name: .init(stringLiteral: "py_module"),
             type: .init(type: TypeSyntax(stringLiteral: "PyModuleDef")),
             initializer: .init(value: call)

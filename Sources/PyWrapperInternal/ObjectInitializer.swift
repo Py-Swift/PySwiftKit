@@ -51,6 +51,12 @@ public class ObjectInitializer {
         return false
     }
     
+    /// The initializer has one parameter, and it is a Python object, taken as it is.
+    var oneArgIsPyPointer: Bool {
+        guard filteredParameters.count == 1, let parameter = filteredParameters.first else { return false }
+        return parameter.type.isPyPointer || parameter.type.isOptPyPointer
+    }
+    
     var canThrow: Bool {
    
         
@@ -169,29 +175,21 @@ extension ObjectInitializer {
                 
                     if let parameter = filteredParameters.first {
                         let name = parameter.secondName ?? parameter.firstName
-                        if options.contains(.pySerialize_init) {
+                        if oneArgIsPyPointer {
+                            // The item is used as it is, so a missing one is the
+                            // only way this can fail: no argument was passed.
+                            GuardStmtSyntax(
+                                conditions: .init { "let \(name.text) = PySwiftKit.PyTuple_GetItem(__arg__!, 0)".expr },
+                                elseKeyword: .keyword(.else, leadingTrivia: .space),
+                                body: nargsErrorBody
+                            )
+                        } else {
                             VariableDeclSyntax(
                                 .var,
                                 name: .init(stringLiteral: name.text),
                                 type: .init(type: parameter.type),
-                                initializer: .init(value: "try PySwiftKit.PyTuple_GetItem(\(ForceUnwrapExprSyntax(expression: "__arg__".expr).description), 0)".expr)
+                                initializer: .init(value: "try PySerializing.PyTuple_GetItem(\(ForceUnwrapExprSyntax(expression: "__arg__".expr).description), index: 0)".expr)
                             )
-                        } else {
-                            if parameter.type.isOptPyPointer || parameter.type.isPyPointer {
-                                VariableDeclSyntax(
-                                    .var,
-                                    name: .init(stringLiteral: name.text),
-                                    type: .init(type: parameter.type),
-                                    initializer: .init(value: "try PySwiftKit.PyTuple_GetItem(\( ForceUnwrapExprSyntax(expression: "__arg__".expr).description), 0)".expr)
-                                )
-                            } else {
-                                VariableDeclSyntax(
-                                    .var,
-                                    name: .init(stringLiteral: name.text),
-                                    type: .init(type: parameter.type),
-                                    initializer: .init(value: "try PySerializing.PyTuple_GetItem(\(ForceUnwrapExprSyntax(expression: "__arg__".expr).description), index: 0)".expr)
-                                )
-                            }
                             //                        VariableDeclSyntax(
                             //                            .var,
                             //                            name: .init(stringLiteral: name.text),
@@ -212,15 +210,21 @@ extension ObjectInitializer {
                 }
                 ifKw
             }
-            setPointer()
+            // The new object first: if its init throws, the one in place stays.
+            "let __new__ = \(setPointer())"
+            "if let __old__ = __self__?.pointee.swift_ptr { Unmanaged<\(raw: cls)>.fromOpaque(__old__).release() }"
+            "__self__?.pointee.swift_ptr = __new__"
             ReturnStmtSyntax(expression: 0.makeLiteralSyntax())
         }
         return .init {
             // if @PyInit detected
             if pyInit {
                 // if init or an argument can throw when error  
-                if self.canThrow {
-                    DoStmtSyntax(body: .init(statements: code), catchClauses: .standardPyCatchClauses)
+                if oneArgIsPyPointer, !funcThrows {
+                    // Nothing in there throws: the object is passed on as it is.
+                    code
+                } else if self.canThrow {
+                    DoStmtSyntax(body: .init(statements: code), catchClauses: pcount == 1 && !oneArgIsPyPointer ? oneArgCatchClauses : .standardPyCatchClauses)
                     ReturnStmtSyntax(expression: (-1).makeLiteralSyntax())
                 } else {
                     code
@@ -234,10 +238,43 @@ extension ObjectInitializer {
         }
     }
     
-    var nargsErrorBody: CodeBlockSyntax {
-        .init {"""
-            PyErr_SetString(.PyExc_IndexError, "Args missing requires NARGS")
+    /// The catch clauses of an initializer with one parameter.
+    ///
+    /// Its argument is read straight from the tuple with no count taken first,
+    /// so a call with no arguments fails there with Python's `IndexError`. Only
+    /// then, on the way out, is the count looked at, and the error is made the
+    /// `TypeError` that initializers with more parameters raise.
+    var oneArgCatchClauses: CatchClauseListSyntax {
+        func catchItem(_ label: String) -> CatchItemListSyntax {
+            .init(arrayLiteral: .init(pattern: IdentifierPatternSyntax(identifier: .identifier(label))))
+        }
+        return .init {
+            CatchClauseSyntax(catchItem("let err as PyStandardException")) {
+                "err.pyExceptionError()"
+                IfExprSyntax(conditions: .init { "PyTuple_Size(__arg__!) == 0".expr }, body: nargsErrorSetString)
+            }
+            CatchClauseSyntax(catchItem("let err as PyException")) {
+                "err.pyExceptionError()"
+            }
+            CatchClauseSyntax(catchItem("let other_error")) {
+                "other_error.anyErrorException()"
+            }
+        }
+    }
+    
+    /// Sets the `TypeError` for a call with the wrong number of arguments.
+    var nargsErrorSetString: CodeBlockSyntax {
+        let count = filteredParameters.count
+        let names = filteredParameters.map { ($0.secondName ?? $0.firstName).trimmed.text }.joined(separator: ", ")
+        return .init {"""
+            PyErr_SetString(PyExc_TypeError, "\(raw: cls)() takes \(raw: count) \(raw: count == 1 ? "argument" : "arguments") (\(raw: names))")
             """
+        }
+    }
+    
+    var nargsErrorBody: CodeBlockSyntax {
+        .init {
+            nargsErrorSetString.statements
             ReturnStmtSyntax(expression: (-1).makeLiteralSyntax())
         }
     }
@@ -399,7 +436,7 @@ fileprivate extension ObjectInitializer {
 //        
 //    }
     
-    func setPointer(cls_unretained: Bool = false) -> SequenceExprSyntax {
+    func setPointer(cls_unretained: Bool = false) -> FunctionCallExprSyntax {
         //let _throws_ = __init__?.throws ?? false
         let _throws_ = funcThrows
         //let cls_unretained = false
@@ -429,13 +466,7 @@ fileprivate extension ObjectInitializer {
         ))
         
         
-        return .init {
-            //Expr(stringLiteral: "PySwiftObject_Cast(__self__).pointee.swift_ptr")
-            //            ExprSyntax(stringLiteral: "PySwiftObject_Cast(__self__).pointee.swift_ptr")
-            "__self__?.pointee.swift_ptr".expr
-            AssignmentExprSyntax()
-            toOpaque
-        }
+        return toOpaque
     }
     
     func initPySwiftTarget() -> FunctionCallExprSyntax {
@@ -494,6 +525,6 @@ fileprivate extension ObjectInitializer {
     }
     
     func initPySwiftTargetThrows() -> TryExprSyntax {
-        return .init(expression: initPySwiftTarget())
+        return .init(tryKeyword: .keyword(.try, trailingTrivia: .space), expression: initPySwiftTarget())
     }
 }

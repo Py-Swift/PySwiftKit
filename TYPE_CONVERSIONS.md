@@ -544,9 +544,11 @@ enum Status: String, PySerialize, PyDeserialize {
 @PyMethod
 func processRaw(_ obj: PyPointer) -> PyPointer {
     // Direct Python C API calls
-    return obj
+    return obj.newRef
 }
 ```
+
+Arguments are borrowed and results are handed over to Python, so returning an argument takes `newRef`. `obj.pyPointer()` does the same: like every other `pyPointer()`, it returns a new reference.
 
 ## Protocol Implementations Summary
 

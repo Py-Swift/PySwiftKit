@@ -154,7 +154,7 @@ struct PyStructGenerator: MemberMacro {
                     decls.append(getsets.output)
                 }
                 if hasMethods {
-                    decls.append(PyMethods(cls: structNameString, input: py_functions, base_type: .none, swift_mode: swift_mode).output)
+                    decls.append(PyMethods(cls: structNameString, input: py_functions, base_type: .none, swift_mode: swift_mode, isolation: .nonisolated).output)
                 }
                 
                 return decls
@@ -233,7 +233,7 @@ struct PyStructGenerator: MemberMacro {
                     self_ref: false,
                     isolation: .mainActor
                 )
-                let py_methods = PyMethods(cls: structName, input: methods, base_type: .none, swift_mode: swift_mode)
+                let py_methods = PyMethods(cls: structName, input: methods, base_type: .none, swift_mode: swift_mode, isolation: .nonisolated)
                 
                 var decls = try py_cls.decls()
                 
