@@ -198,8 +198,16 @@ struct PySwiftModuleGenerator: MemberMacro {
         
         let classes = pyClassNames(decl: structDecl)
         
+#if PIP_MODE
+        // In pip mode the module is made by PyInit_<name> (the peer macro below)
+        // with PyModule_Create2, which adds the types itself. CPython refuses a
+        // definition that has slots there: "PyModule_Create is incompatible
+        // with m_slots".
+        let customSlotsSymbol: String? = nil
+#else
         let customSlotsSymbol: String? = classes.isEmpty ? nil : "py_module_slots"
-        
+#endif
+
         // The module's tables follow the isolation of the module's own declaration.
         let isolation: PyClass.ActorIsolation = structDecl.isMainActor ? .mainActor : .nonisolated
         
