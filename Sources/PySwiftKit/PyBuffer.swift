@@ -4,6 +4,7 @@
 //
 import CPython
 
+nonisolated(unsafe)
 fileprivate var _ubyte_format: CChar = 66
 extension UnsafeMutablePointer where Pointee == CChar {
     public static var ubyte_format: Self { .init(&_ubyte_format) }

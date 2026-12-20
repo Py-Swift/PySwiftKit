@@ -27,7 +27,7 @@ import Foundation
 	return .init(result)
 }
 
-class CStringAllocate {
+class CStringAllocate: @unchecked Sendable {
 	static let `default` = CStringAllocate()
 	
 	var const_strings: [String: UnsafePointer<CChar>] = [:]

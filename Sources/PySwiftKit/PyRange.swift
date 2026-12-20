@@ -4,7 +4,7 @@
 //
 import CPython
 
-let PyRange = {
+nonisolated(unsafe) let PyRange = {
     let builtins = PyEval_GetBuiltins()!
     //pyPrint(builtins)
     let range = PyDict_GetItemString(builtins, "range")

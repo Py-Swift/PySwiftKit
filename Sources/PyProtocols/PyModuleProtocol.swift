@@ -20,7 +20,7 @@ public protocol PyModuleProtocol: PyModuleEntry, Sendable {
     static var py_init: @convention(c) () -> UnsafeMutablePointer<PyObject>? { get }
     #endif
     static var py_classes: [(PyClassProtocol & AnyObject).Type] { get }
-    static var modules: [(any PyModuleProtocol).Type] { get }
+    static var modules: [any (PyModuleProtocol).Type] { get }
     
     associatedtype PySerializableType
     
@@ -31,14 +31,15 @@ public protocol PyModuleProtocol: PyModuleEntry, Sendable {
 
 public extension PyModuleProtocol {
     static var py_classes: [(PyClassProtocol & AnyObject).Type] { [] }
-    static var modules: [(any PyModuleProtocol).Type] { [] }
+    static var modules: [any (PyModuleProtocol).Type] { [] }
     static var pyserializableTypes: [(PySerializableType.Type, String)] { [] }
     #if !PIP_MODE
     static func getSubmodules(parent_name: String) -> [any PyModuleEntry] {
         let child_name = "\(parent_name).\(py_name)"
         modules.flatMap { mod in
             //Self.getSubmodules(parent_name: child_name)
-            fatalError()
+            mod.getSubmodules(parent_name: child_name)
+            //fatalError()
         }
         
         return []

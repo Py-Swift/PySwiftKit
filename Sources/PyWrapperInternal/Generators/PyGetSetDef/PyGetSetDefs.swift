@@ -17,12 +17,14 @@ public struct PyGetSetDefs {
     var properties: [ VariableDeclSyntax ]
     var external: Bool
     var swift_mode: SwiftMode
+    let isolation: PyClass.ActorIsolation
     
-    public init(cls: TypeSyntax, properties: [VariableDeclSyntax], external: Bool = false, swift_mode: SwiftMode) {
+    public init(cls: TypeSyntax, properties: [VariableDeclSyntax], external: Bool = false, swift_mode: SwiftMode, isolation: PyClass.ActorIsolation) {
         self.cls = cls
         self.properties = properties
         self.external = external
         self.swift_mode = swift_mode
+        self.isolation = isolation
     }
     
     public var arrayExpr: ArrayExprSyntax {
@@ -41,8 +43,10 @@ public struct PyGetSetDefs {
         let modifiers = DeclModifierListSyntax {
             
             if swift_mode == .v6 {
-                DeclModifierSyntax.MainActor
+                //DeclModifierSyntax.MainActor
             }
+            //DeclModifierSyntax.nonisolated_unsafe
+            isolation.declModifier
             DeclModifierSyntax.fileprivate
             if !external {
                 DeclModifierSyntax.static

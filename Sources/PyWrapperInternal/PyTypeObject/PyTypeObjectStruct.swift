@@ -21,13 +21,15 @@ public struct PyTypeObjectStruct {
     let hasGetSets: Bool
     let external: Bool
     let isPublic: Bool
+    let isolation: PyClass.ActorIsolation
     
     public init(
         name: String,
         pyname: String,
         bases: [PyClassBase],
         base_type: PyTypeObjectBaseType = .none,
-        options: [Option]
+        options: [Option],
+        isolation: PyClass.ActorIsolation
 //        unretained: Bool = false,
 //        hasMethods: Bool,
 //        hasGetSets: Bool,
@@ -46,6 +48,7 @@ public struct PyTypeObjectStruct {
 //        self.hasMethods = hasMethods
 //        self.hasGetSets = hasGetSets
 //        self.external = external
+        self.isolation = isolation
     }
     
     
@@ -485,8 +488,10 @@ extension PyTypeObjectStruct {
     public func createPyType(swift_mode: SwiftMode) -> VariableDeclSyntax {
         let modifiers: DeclModifierListSyntax = .init {
             if swift_mode == .v6 {
-                DeclModifierSyntax.MainActor
+                //DeclModifierSyntax.MainActor
             }
+            //DeclModifierSyntax.nonisolated_unsafe
+            isolation.declModifier
             DeclModifierSyntax.public
             if !external {
                 DeclModifierSyntax.static

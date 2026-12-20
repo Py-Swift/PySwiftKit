@@ -1,9 +1,9 @@
 import Foundation
 import CPython
 
-
+nonisolated(unsafe)
 private var importedModules = [String: PyPointer]()
-private var importedModulesItems = [String: PyPointer]()
+nonisolated(unsafe) private var importedModulesItems = [String: PyPointer]()
 
 public func PyImport(from mod: String, import_name: String) -> PyPointer? {
     let module_item_name = "\(mod)_\(import_name)"

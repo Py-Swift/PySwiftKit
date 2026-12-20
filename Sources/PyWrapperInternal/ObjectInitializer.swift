@@ -227,7 +227,7 @@ extension ObjectInitializer {
                 }
             } else {
                 """
-                PyErr_SetString(PyExc_NotImplementedError,"\(raw: cls) can only be inited from swift")
+                PyErr_SetString(.PyExc_NotImplementedError,"\(raw: cls) can only be inited from swift")
                 """
                 ReturnStmtSyntax(expression: (-1).makeLiteralSyntax())
             }
@@ -236,7 +236,7 @@ extension ObjectInitializer {
     
     var nargsErrorBody: CodeBlockSyntax {
         .init {"""
-            PyErr_SetString(PyExc_IndexError, "Args missing requires NARGS")
+            PyErr_SetString(.PyExc_IndexError, "Args missing requires NARGS")
             """
             ReturnStmtSyntax(expression: (-1).makeLiteralSyntax())
         }

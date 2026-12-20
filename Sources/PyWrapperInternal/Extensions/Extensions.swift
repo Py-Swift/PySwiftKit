@@ -94,6 +94,7 @@ extension DeclModifierSyntax {
     static var `fileprivate`: Self { .init(name: .keyword(.fileprivate)) }
     static var `static`: Self { .init(name: .keyword(.static)) }
     static var MainActor: Self { .init(name: .identifier("@MainActor"))}
+    static var `nonisolated_unsafe`: Self { .init(name: .identifier("nonisolated(unsafe)"))}
 }
 
 

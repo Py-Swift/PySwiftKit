@@ -50,8 +50,9 @@ extension PyMethods {
         let modifiers: DeclModifierListSyntax = .init {
             
             if swift_mode == .v6 {
-                DeclModifierSyntax.MainActor
+                //DeclModifierSyntax.MainActor
             }
+            DeclModifierSyntax.nonisolated_unsafe
             DeclModifierSyntax.fileprivate
             if !external {
                 DeclModifierSyntax.static

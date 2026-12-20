@@ -2,7 +2,7 @@
 //  PySerialize+Bool.swift
 //  PySwiftKit
 //
-import CPython
+@preconcurrency import CPython
 import PySwiftKit
 
 extension Bool: PySerialize {

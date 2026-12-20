@@ -19,6 +19,7 @@ public class PyClass {
     var external: Bool
     var swift_mode: SwiftMode
     var self_ref: Bool
+    let isolation: ActorIsolation
     
     public init(
         name: String,
@@ -28,7 +29,8 @@ public class PyClass {
         unretained: Bool = false,
         external: Bool = false,
         swift_mode: SwiftMode,
-        self_ref: Bool
+        self_ref: Bool,
+        isolation: ActorIsolation
     ) {
         self.name = name
         self.bases = bases
@@ -37,6 +39,7 @@ public class PyClass {
         self.external = external
         self.swift_mode = swift_mode
         self.self_ref = self_ref
+        self.isolation = isolation
         if cls.isPyContainer {
             let signature = FunctionSignatureSyntax.init(
                 parameterClause: .init(parameters: .init {
@@ -69,7 +72,8 @@ public class PyClass {
         unretained: Bool = false,
         external: Bool = false,
         swift_mode: SwiftMode,
-        self_ref: Bool
+        self_ref: Bool,
+        isolation: ActorIsolation
     ) {
         self.name = name
         self.bases = bases
@@ -78,6 +82,7 @@ public class PyClass {
         self.external = external
         self.swift_mode = swift_mode
         self.self_ref = self_ref
+        self.isolation = isolation
         let inits = ext.memberBlock.members.compactMap { member in
             let decl = member.decl
             if decl.kind == .initializerDecl {
@@ -91,6 +96,29 @@ public class PyClass {
 }
 
 extension PyClass {
+    
+    public enum ActorIsolation {
+        case mainActor
+        case nonisolated
+        
+        var string: String {
+            switch self {
+            case .mainActor:
+                "@MainActor"
+            case .nonisolated:
+                "nonisolated(unsafe)"
+            }
+        }
+        
+        var declModifier: DeclModifierSyntax {
+            switch self {
+            case .mainActor:
+                .MainActor
+            case .nonisolated:
+                .nonisolated_unsafe
+            }
+        }
+    }
     
     var extensionType: TypeSyntax { .init(stringLiteral: name) }
     
@@ -249,7 +277,7 @@ public extension PyClass {
             "PySwift_initproc"
         }
         return .init(
-            modifiers: [ .static ], .let,
+            modifiers: [ isolation.declModifier, .static ], .let,
             name: .init(stringLiteral: external_name ?? "tp_init"),
             type: .init(type: init_type),
             initializer: .init(value: create_tp_init)
@@ -266,7 +294,7 @@ public extension PyClass {
             "PySwift_initproc"
         }
         return .init(
-            modifiers: [ .fileprivate ], .let,
+            modifiers: [ isolation.declModifier, .fileprivate ], .let,
             name:  .init(stringLiteral: "\(target ?? name)_tp_init"),
             type: .init(type: init_type),
             initializer: .init(value: create_tp_init)
@@ -276,7 +304,7 @@ public extension PyClass {
     func tp_new() -> VariableDeclSyntax {
 
         return .init(
-            modifiers: [ .init(name: .keyword(.static))], .let,
+            modifiers: [ isolation.declModifier, .static], .let,
 //            modifiers: [.init(name: .keyword(.fileprivate)), .init(name: .keyword(.static))], .var,
             name: .init(stringLiteral: "tp_new"),
             type: .init(type: TypeSyntax(stringLiteral: "PySwift_newfunc")),
@@ -294,7 +322,7 @@ public extension PyClass {
         }
         let signature: FunctionSignatureSyntax = .init(parameterClause: .init(parameters: parameters), returnClause: .init(type: TypeSyntax.optPyPointer))
         return .init(
-            modifiers: [.fileprivate],
+            modifiers: [ isolation.declModifier, .fileprivate],
             name: .init(stringLiteral: "\(name)_tp_new"),
             signature: signature,
             body: """
@@ -336,12 +364,13 @@ public extension PyClass {
     
     func asPyPointer(_ external_name: String?) -> DeclSyntax {
         let pytype_name = if let external_name { "\(external_name)_PyType"} else { "\(name).PyType" }
-        let prefix = switch swift_mode {
-            case .v5: ""
-            case .v6: "@MainActor "
-        }
+        //let prefix = switch swift_mode {
+            //case .v5: ""
+            //case .v6: "@MainActor "
+        //}
+        let prefix = "nonisolated(unsafe)"
         return """
-        \(raw: prefix)public static func asPyPointer(_ target: \(raw: name)) -> PyPointer {
+        \(raw: isolation.declModifier) public static func asPyPointer(_ target: \(raw: name)) -> PyPointer {
             return PySwiftObject_Create(\(raw: pytype_name), Unmanaged.passRetained(target).toOpaque())!
         }
         """
@@ -349,12 +378,13 @@ public extension PyClass {
     
     func asUnretainedPyPointer(_ external_name: String?) -> DeclSyntax {
         let pytype_name = if let external_name { "\(external_name)_PyType"} else { "\(name).PyType" }
-        let prefix = switch swift_mode {
-            case .v5: ""
-            case .v6: "@MainActor "
-        }
+        //let prefix = switch swift_mode {
+                    //case .v5: ""
+                    //case .v6: "@MainActor "
+                //}
+                let prefix = "nonisolated(unsafe)"
         return """
-        \(raw: prefix)public static func asPyPointer(unretained target: \(raw: name)) -> PyPointer {
+        \(raw: isolation.declModifier) public static func asPyPointer(unretained target: \(raw: name)) -> PyPointer {
             return PySwiftObject_Create(\(raw: pytype_name), Unmanaged.passUnretained(target).toOpaque())!
         }
         """
@@ -387,8 +417,10 @@ public extension PyClass {
         switch swift_mode {
             case .v5: break
             case .v6:
-                base.append(.MainActor)
+                //base.append(.MainActor)
+            break
         }
+        base.append(.nonisolated_unsafe)
         return base
     }
     
