@@ -28,6 +28,9 @@ on:
       - "Package.swift"
       - "Sources/CPySwiftObject/**"
   workflow_dispatch:
+  # TEMPORARY, while this branch is being brought up: removed before the pull request.
+  push:
+    branches: ["pypi-wheels"]
 
 permissions:
   contents: read
