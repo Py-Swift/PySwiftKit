@@ -302,9 +302,18 @@ STAGED_LIB_NAMES = ("libPySwiftKit.dylib", "libPySwiftKit.so", "PySwiftKit.dll")
 # _DEFAULT_SOURCE comes along because _XOPEN_SOURCE on its own switches off
 # __USE_MISC, hiding the GNU/BSD extensions dispatch and Foundation use.
 # (Same flags as pyswiftkit-builder's Linux build.)
+#
+# _FILE_OFFSET_BITS is the same story for `struct stat` on aarch64: pyconfig.h
+# sets it to 64, and glibc then declares the fields with the 64-bit type names
+# (__ino64_t for __ino_t, ...), which is a different definition to clang:
+#
+#   error: 'stat' has different definitions in different modules; first
+#          difference is definition in module 'CPython' found field 'st_ino'
+#          with type '__ino64_t'
 LINUX_FEATURE_MACROS = [
     "-Xcc", "-D_XOPEN_SOURCE=700",
     "-Xcc", "-D_DEFAULT_SOURCE",
+    "-Xcc", "-D_FILE_OFFSET_BITS=64",
 ]
 
 # Extra `swift build` options for Android, split on spaces. Empty by default.

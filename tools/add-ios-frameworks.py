@@ -10,9 +10,9 @@ Each bundle is injected into every .whl in dest_dir as:
 from __future__ import annotations
 
 import argparse
-import os
-import zipfile
 from pathlib import Path
+
+from _wheel import files_under, rewrite_wheel
 
 HERE = Path(__file__).parent.parent  # PySwiftKit/ root
 
@@ -29,17 +29,17 @@ def add_ios_frameworks_to_wheels(wheels_path: str) -> None:
     if not xcframeworks:
         raise FileNotFoundError(f"No .xcframework bundles found in {frameworks_dir}")
 
+    files: dict[str, Path] = {}
+    for xcf in xcframeworks:
+        files.update(files_under(xcf, f".frameworks/{xcf.name}"))
+
     wheels_dir = Path(wheels_path)
     for wheel in sorted(wheels_dir.glob("*.whl")):
         print(f"[add-ios-frameworks] injecting into {wheel.name}")
-        with zipfile.ZipFile(wheel, "a", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as whl:
-            for xcf in xcframeworks:
-                print(f"  .frameworks/{xcf.name}")
-                for root, _, files in os.walk(xcf):
-                    for file in files:
-                        file_path = Path(root) / file
-                        arc_name = str(Path(".frameworks") / file_path.relative_to(frameworks_dir))
-                        whl.write(file_path, arc_name)
+        for xcf in xcframeworks:
+            print(f"  .frameworks/{xcf.name}")
+        # Rewritten, not appended to: the wheel's RECORD has to list these too.
+        rewrite_wheel(wheel, add=files)
 
 
 if __name__ == "__main__":
