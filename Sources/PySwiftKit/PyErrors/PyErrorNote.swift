@@ -16,6 +16,10 @@ import Foundation
 /// the same thread. Leaving one never sets Python's error indicator, so Swift
 /// code is free to catch the error and carry on.
 ///
+/// Nothing is done on the paths that succeed, so a note is not withdrawn when
+/// Swift catches the error it was left for: it stays until the next error is
+/// raised or noted. A bare case of the same kind thrown in between gets its text.
+///
 /// Only touched with the GIL held.
 package enum PyErrorNote {
 
