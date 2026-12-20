@@ -155,9 +155,12 @@ func package_targets() -> [Target] {
             dependencies: [
                 .product(name: "CPython", package: "CPython"),
                 "CPySwiftObject",
-                "PyProtocols"
+                "PyProtocols",
+                "PySwiftKit",
+                "PySerializing"
             ],
             //swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: PythonMode.swiftSettings
         ),
         .target(
             name: "PyWrapperInfo",
@@ -178,6 +181,7 @@ func package_targets() -> [Target] {
                 "CPython",
                 "PySerializing",
                 "PyProtocols",
+                "PySwiftConcurrency",
                 "PySwiftGenerators"
                 //.product(name: "PySwiftGenerators", package: "PySwiftGenerators"),
                 //.product(name: "SwiftSyntaxWrapper", package: "PySwiftGenerators"),
@@ -227,7 +231,7 @@ func get_targets() -> [Target] {
 func add_test_targets(_ targets: inout [Target]) {
     targets.append(.testTarget(
         name: "PyTests",
-        dependencies: ["CPython", "PySwiftKit", "PySerializing", "PySwiftWrapper"],
+        dependencies: ["CPython", "PySwiftKit", "PySerializing", "PySwiftConcurrency", "PySwiftWrapper"],
         resources: [.copy("python3.13"), .copy("pyswiftwrapper_tests.py")],
         //swiftSettings: [.swiftLanguageMode(.v5)]
     ))
@@ -237,8 +241,8 @@ func get_products() -> [Product] {
     var products = [Product]()
     products.add_library("PySerializing")
     products.add_library("PySwiftWrapper")
-    products.add_library("PySwiftKitStatic", targets: ["PySwiftKit", "PySerializing", "PySwiftWrapper"])
-    products.add_library("PySwiftKit", targets: ["PySwiftKit", "PySerializing", "PySwiftWrapper"], type: .dynamic)
+    products.add_library("PySwiftKitStatic", targets: ["PySwiftKit", "PySerializing", "PySwiftConcurrency", "PySwiftWrapper"])
+    products.add_library("PySwiftKit", targets: ["PySwiftKit", "PySerializing", "PySwiftConcurrency", "PySwiftWrapper"], type: .dynamic)
     products.append(.executable(name: "PSKTest", targets: ["PSKTest"]))
     return products
 }

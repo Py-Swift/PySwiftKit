@@ -8,6 +8,9 @@ import PySerializing
 import PySwiftKit
 import PyProtocols
 import CPython
+// An `async` @PyMethod or @PyFunction expands to code that makes a
+// PySwiftCoroutine, so whoever has the macros has that too.
+@_exported import PySwiftConcurrency
 
 
 @attached(peer)
