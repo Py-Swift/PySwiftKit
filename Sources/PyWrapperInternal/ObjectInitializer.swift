@@ -239,7 +239,7 @@ extension ObjectInitializer {
     
     var nargsErrorBody: CodeBlockSyntax {
         .init {"""
-            PyErr_SetString(.PyExc_IndexError, "Args missing requires NARGS")
+            PyErr_SetString(PyExc_TypeError, "\(raw: cls)() takes \(raw: filteredParameters.count) arguments (\(raw: filteredParameters.map { ($0.secondName ?? $0.firstName).trimmed.text }.joined(separator: ", ")))")
             """
             ReturnStmtSyntax(expression: (-1).makeLiteralSyntax())
         }

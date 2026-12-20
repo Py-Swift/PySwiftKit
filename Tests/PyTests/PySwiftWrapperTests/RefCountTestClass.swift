@@ -25,6 +25,10 @@ struct FixtureDescribedError: Error, CustomStringConvertible {
     var description: String { "fixture described error" }
 }
 
+enum FixtureColor: String, PyDeserialize {
+    case red, green
+}
+
 /// A `PyException` of the app's own: raised in Python as `LookupError`.
 struct FixtureLookupError: PyException {
     let name: String
@@ -177,6 +181,9 @@ final class RefCountTestClass: @unchecked Sendable {
         PyStandardException.overflowError.setException(message)
         throw PyStandardException.overflowError
     }
+
+    @PyMethod
+    func take_color(_ color: FixtureColor) -> String { color.rawValue }
 
     @PyMethod
     func read_attribute(_ obj: PyPointer, _ name: String) throws -> PyPointer {
