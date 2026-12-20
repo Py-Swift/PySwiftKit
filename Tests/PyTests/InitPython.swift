@@ -11,9 +11,31 @@ func PyStatus_Exception(_ status: PyStatus) -> Bool {
 }
 
 
+/// The standard library inside the Python framework the tests are linked
+/// with, if that framework has one.
+///
+/// A standard library of another patch release is not good enough: its
+/// extension modules are built for their own Python, and the ones that need
+/// something this Python does not export fail to load (`array`, and with it
+/// `socket` and `asyncio`, between 3.13.11 and 3.13.15).
+private var linkedPythonStdlib: URL? {
+    var info = Dl_info()
+    guard
+        let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "Py_Initialize"),  // RTLD_DEFAULT
+        dladdr(symbol, &info) != 0,
+        let image = info.dli_fname
+    else { return nil }
+    let stdlib = URL(fileURLWithPath: String(cString: image))
+        .resolvingSymlinksInPath()
+        .deletingLastPathComponent()
+        .appendingPathComponent("lib/python3.13", isDirectory: true)
+    guard FileManager.default.fileExists(atPath: stdlib.appendingPathComponent("lib-dynload").path) else { return nil }
+    return stdlib
+}
+
 var pystdlib: URL {
     //Bundle.module.url(forResource: "python3.13", withExtension: nil)!
-    .init(fileURLWithPath: "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13")
+    linkedPythonStdlib ?? .init(fileURLWithPath: "/Library/Frameworks/Python.framework/Versions/3.13/lib/python3.13")
 }
 
 @MainActor private var pythonIsRunning = false
