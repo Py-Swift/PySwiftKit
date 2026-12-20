@@ -134,12 +134,20 @@ def assert_balanced(what, call, *watched, loops=40):
 def assert_no_growth(what, call, loops=2000, slack=64):
     \"\"\"`call()` run `loops` times must not leave allocated blocks behind.\"\"\"
     call(); gc.collect()
-    before = sys.getallocatedblocks()
-    for _ in range(loops):
-        call()
-    gc.collect()
-    grown = sys.getallocatedblocks() - before
-    assert grown < slack, f"{what}: {grown} blocks still allocated after {loops} calls"
+    rounds = []
+    # A leak leaves blocks behind in every round, as many as there were calls.
+    # A round can also end a few dozen blocks up for no fault of `call`'s
+    # (Python's own caches, most of all after an error was printed), so a
+    # round over the slack is run again before it counts.
+    for _ in range(3):
+        before = sys.getallocatedblocks()
+        for _ in range(loops):
+            call()
+        gc.collect()
+        rounds.append(sys.getallocatedblocks() - before)
+        if rounds[-1] < slack:
+            return
+    assert False, f"{what}: {min(rounds)} blocks still allocated after {loops} calls (three rounds: {rounds})"
 
 def assert_raises(what, kind, call, *contains):
     \"\"\"`call()` must raise `kind` (a class or its name) with every `contains` in its message.\"\"\"
