@@ -69,10 +69,17 @@ SWIFT_BUILD_CONFIG = "release"
 # macOS
 # ---------------------------------------------------------------------------
 [tool.cibuildwheel.macos]
-# delocate fixes up rpath entries and bundles dependent dylibs into the wheel.
-# --ignore-missing-dependencies: libPySwiftKit.dylib uses -undefined dynamic_lookup
-# so Python symbols are absent at link time and resolve from the running interpreter.
-repair-wheel-command = "delocate-wheel --ignore-missing-dependencies -w {dest_dir} {wheel}"
+# No repair step. libPySwiftKit.dylib needs nothing that is not part of macOS:
+# the Swift runtime is in /usr/lib/swift on every macOS this wheel installs on,
+# and the Python symbols come from the running interpreter (-undefined
+# dynamic_lookup).
+#
+# delocate would do harm instead. The library names the concurrency runtime
+# as @rpath/libswift_Concurrency.dylib; delocate does not find it in
+# /usr/lib/swift (it is in the dyld cache, not on disk) and takes Xcode's
+# back-deployment copy, meant for macOS 11, into the wheel. That copy cannot
+# find libswiftCore.dylib from there, and the library no longer loads.
+repair-wheel-command = ""
 
 # Loads the library into the interpreter the wheel was built for.
 test-command = "python {project}/tools/check_wheel.py"

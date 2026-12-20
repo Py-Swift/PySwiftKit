@@ -261,8 +261,8 @@ struct PySwiftModuleGenerator: MemberMacro {
         
         let slotsDecl: DeclSyntax = """
         \(raw: isolation == .mainActor ? "@MainActor" : "nonisolated(unsafe)") static var py_module_slots: [PyModuleDef_Slot] = [
-            .init(slot: Py_mod_exec, value: unsafeBitCast(PyModuleDef.emptyPackagePath, to: UnsafeMutableRawPointer.self)),
-            .init(slot: Py_mod_exec, value: unsafeBitCast(py_module_exec, to: UnsafeMutableRawPointer.self)),
+            .init(slot: PySwift_mod_exec, value: unsafeBitCast(PyModuleDef.emptyPackagePath, to: UnsafeMutableRawPointer.self)),
+            .init(slot: PySwift_mod_exec, value: unsafeBitCast(py_module_exec, to: UnsafeMutableRawPointer.self)),
             .init()
         ]
         """

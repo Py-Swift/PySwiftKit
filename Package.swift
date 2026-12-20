@@ -100,7 +100,8 @@ let CPython: Package.Dependency = if local && FileManager.default.fileExists(atP
     .package(path: "../CPython")
 } else {
    // .package(url: "https://github.com/py-swift/CPython", .upToNextMajor(from: .init(313, 8, 0)))
-    .package(url: "https://github.com/py-swift/CPython", branch: "master")
+    // TEMPORARY: PSK_CPYTHON_BRANCH, while the Windows fix in CPython is not on its master.
+    .package(url: "https://github.com/py-swift/CPython", branch: env["PSK_CPYTHON_BRANCH"] ?? "master")
 }
 
 var platforms: [SupportedPlatform] = [

@@ -42,6 +42,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # TEMPORARY: the CPython package branch with the Windows fix.
+  PSK_CPYTHON_BRANCH: windows-pip
   CIBUILDWHEEL_VERSION: "4.4.0"
   # The Swift release used where the runner has to be given one: Android and
   # Windows here, Linux in pyproject.toml (before-all). macOS and iOS use Xcode's.

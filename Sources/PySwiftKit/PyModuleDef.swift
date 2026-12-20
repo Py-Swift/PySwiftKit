@@ -47,7 +47,7 @@ public extension PyModuleDef {
     }
     
     nonisolated(unsafe) static var baseSlots: [PyModuleDef_Slot] = [
-        .init(slot: Py_mod_exec, value: unsafeBitCast(emptyPackagePath, to: UnsafeMutableRawPointer.self)),
+        .init(slot: PySwift_mod_exec, value: unsafeBitCast(emptyPackagePath, to: UnsafeMutableRawPointer.self)),
         .init()
     ]
     
