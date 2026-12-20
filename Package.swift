@@ -91,12 +91,24 @@ let isAndroid = env["SWIFT_ANDROID_HOME"] != nil
 // checkout is actually present is what lets host builds keep using it
 // (fast local iteration, no push required) while a container build falls
 // back to git automatically instead of failing outright.
-let localCPythonPath = URL(fileURLWithPath: #filePath)
+let packageDirectory = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
+    .standardized
+let localCPythonPath = packageDirectory
     .appendingPathComponent("../CPython")
     .standardized.path
 
-let CPython: Package.Dependency = if local && FileManager.default.fileExists(atPath: localCPythonPath) {
+// The sibling being there is not enough either. When another package depends
+// on PySwiftKit by URL, SwiftPM checks both out side by side, as
+// .build/checkouts/PySwiftKit and .build/checkouts/CPython, so "../CPython"
+// exists there too. Taken as a path dependency it clashes with the very
+// checkout it points at, and that package cannot be resolved at all:
+// "exhausted attempts to resolve the dependencies graph, with the following
+// dependencies unresolved: 'cpython' at .../.build/checkouts/CPython".
+// A sibling inside SwiftPM's checkouts directory is not a local working copy.
+let isSwiftPMCheckout = packageDirectory.deletingLastPathComponent().lastPathComponent == "checkouts"
+
+let CPython: Package.Dependency = if local && !isSwiftPMCheckout && FileManager.default.fileExists(atPath: localCPythonPath) {
     .package(path: "../CPython")
 } else {
    // .package(url: "https://github.com/py-swift/CPython", .upToNextMajor(from: .init(313, 8, 0)))
