@@ -89,8 +89,21 @@ struct MainActorTesterModule: @preconcurrency PyModuleProtocol {
     @PyFunction
     static func main_fail(_ reason: String) throws { throw FixtureError.detailed(reason: reason) }
 
+    @PyFunction
+    static func main_async_total(_ values: [String: [Int]]) async -> Int {
+        await Task.yield()
+        return values.values.joined().reduce(0, +)
+    }
+
+    @PyFunction
+    static func main_async_on_main_thread() async -> Bool {
+        await Task.yield()
+        return fixtureIsMainThread()
+    }
+
     static let py_classes: [any (PyClassProtocol & AnyObject).Type] = [
         MainActorMethodTestClass.self,
-        MainActorSlotTestClass.self
+        MainActorSlotTestClass.self,
+        MainActorAsyncTestClass.self
     ]
 }
