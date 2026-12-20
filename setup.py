@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import sysconfig
 import tempfile
 from pathlib import Path
@@ -16,6 +17,26 @@ PKG_DIR = HERE / "pyswiftkit"
 
 SWIFT_BUILD_CONFIG = os.environ.get("SWIFT_BUILD_CONFIG", "release")
 
+# One SwiftPM build directory per Python version (cp313, cp314, ...).
+#
+# The library is compiled against the headers of the interpreter the wheel is
+# for, and SwiftPM is told where they are through the environment (CPATH) on
+# most platforms. It does not track that: point CPATH at another Python and
+# `swift build` reports "up to date", so a cp314 wheel built after a cp313 one
+# in the same directory would carry the cp313 library. Separate directories
+# make that impossible. Inside each, SwiftPM keeps one subdirectory per target
+# triple, so platforms and architectures do not collide either.
+PY_TAG = f"cp{sys.version_info[0]}{sys.version_info[1]}{getattr(sys, 'abiflags', '')}"
+SCRATCH = HERE / ".build" / "pip" / PY_TAG
+
+# CPython.h (the CPython package) includes the Python headers bundled with that
+# package unless PIP_MODE is defined, and those are one fixed Python 3.13. The
+# package defines PIP_MODE for its own C file only: Swift code importing the
+# module does not see it, and so read the bundled headers whichever Python the
+# wheel was for. Defining it for every C compile and every Swift import makes
+# them all read "Python.h" from the interpreter being built for.
+PIP_MODE_FLAGS = ["-Xcc", "-DPIP_MODE"]
+
 # Detect target platform from sysconfig (works correctly inside cibuildwheel).
 _PLAT = sysconfig.get_platform()
 IS_ANDROID = "android" in _PLAT
@@ -25,19 +46,7 @@ IS_IOS     = "ios" in _PLAT and not IS_ANDROID
 IS_LINUX   = _PLAT.startswith("linux") and not IS_ANDROID
 
 if IS_ANDROID:
-    # sysconfig returns e.g. "android-28-arm64_v8a" for Android cross-builds —
-    # the last segment is the Android ABI name, not the LLVM arch Swift target
-    # triples use, so arm64_v8a has to be mapped to aarch64 or the triple comes
-    # out as the nonexistent arm64_v8a-unknown-linux-androidNN. x86_64 is
-    # spelled the same either way, which is why this only shows up on ARM.
-    # 64-bit only — matches build_aar.py's ABIS table: armeabi-v7a is
-    # deliberately unsupported everywhere in this project (not worth the
-    # build time, and Play has required 64-bit support since 2019).
-    _ABI_TO_ARCH = {
-        "arm64_v8a": "aarch64",
-        "arm64-v8a": "aarch64",
-        "x86_64": "x86_64",
-    }
+    # sysconfig returns e.g. "android-28-arm64_v8a" for Android cross-builds.
     _parts = _PLAT.split("-")
     # The tag's last segment is Android's *ABI* name, not the LLVM arch that
     # Swift target triples use: cibuildwheel produces android-28-arm64_v8a,
@@ -66,9 +75,7 @@ if IS_ANDROID:
     ANDROID_TRIPLE = os.environ.get(
         "SWIFT_TRIPLE", f"{_arch}-unknown-linux-android{_api}"
     )
-    SWIFT_SDK = os.environ.get(
-        "SWIFT_SDK", "swift-6.3-DEVELOPMENT-SNAPSHOT-2026-03-05-a_android"
-    )
+    SWIFT_SDK = os.environ.get("SWIFT_SDK", "swift-6.3.3-RELEASE_android")
     # Swift prepends "lib" to the product name on every platform:
     #   product "PySwiftKit" → "libPySwiftKit.so"
     SWIFT_ARTIFACT = "libPySwiftKit.so"
@@ -247,6 +254,63 @@ def _patch_android_sdk_toolset(sdk_bundle: Path, arch: str, resource_dir: Path) 
         sdk_json_path.write_text(json.dumps(sdk_data, indent=2))
 
 
+def _swift_build(args: list, env: dict) -> Path:
+    """Build the PySwiftKit product and return the directory it was put in.
+
+    `args` are the options that choose what is built for (--arch, --swift-sdk)
+    and how (-Xcc, -Xlinker, ...). The directory is asked for instead of being
+    put together here, because its name follows SwiftPM's own spelling of the
+    target triple (ios13.0 becomes ios, for one).
+    """
+    base = [
+        "swift", "build",
+        "-c", SWIFT_BUILD_CONFIG,
+        "--scratch-path", str(SCRATCH),
+        *args,
+    ]
+    subprocess.check_call(
+        [*base, "--product", "PySwiftKit", *PIP_MODE_FLAGS], cwd=HERE, env=env
+    )
+    return Path(subprocess.check_output(
+        [*base, "--show-bin-path"], cwd=HERE, env=env, text=True
+    ).strip())
+
+
+# Every name the library is staged into the package directory under.
+STAGED_LIB_NAMES = ("libPySwiftKit.dylib", "libPySwiftKit.so")
+
+# glibc's <sys/select.h> names the fd_set member `fds_bits` when __USE_XOPEN is
+# set and `__fds_bits` when it is not. Python's pyconfig.h defines
+# _XOPEN_SOURCE 700, so the CPython clang module sees the first spelling, while
+# CDispatch — compiled without it — sees the second, and clang rejects the two
+# definitions of one type across modules:
+#
+#   error: '(anonymous struct)::fds_bits' from module 'CPython' is not present
+#          in definition of 'fd_set' in module 'CDispatch'
+#
+# Defining the macro for every C compilation unit makes them agree.
+# _DEFAULT_SOURCE comes along because _XOPEN_SOURCE on its own switches off
+# __USE_MISC, hiding the GNU/BSD extensions dispatch and Foundation use.
+# (Same flags as pyswiftkit-builder's Linux build.)
+#
+# _FILE_OFFSET_BITS is the same story for `struct stat` on aarch64: pyconfig.h
+# sets it to 64, and glibc then declares the fields with the 64-bit type names
+# (__ino64_t for __ino_t, ...), which is a different definition to clang:
+#
+#   error: 'stat' has different definitions in different modules; first
+#          difference is definition in module 'CPython' found field 'st_ino'
+#          with type '__ino64_t'
+LINUX_FEATURE_MACROS = [
+    "-Xcc", "-D_XOPEN_SOURCE=700",
+    "-Xcc", "-D_DEFAULT_SOURCE",
+    "-Xcc", "-D_FILE_OFFSET_BITS=64",
+]
+
+# Extra `swift build` options for Android, split on spaces. Empty by default.
+# An escape hatch for a toolchain that needs one, e.g. "-Xswiftc -Onone".
+ANDROID_EXTRA_SWIFT_FLAGS = os.environ.get("PYSWIFTKIT_ANDROID_SWIFT_FLAGS", "").split()
+
+
 class BinaryDistribution(Distribution):
     """Forces a platform-specific wheel even without a C extension."""
     def has_ext_modules(self):
@@ -256,14 +320,16 @@ class BinaryDistribution(Distribution):
 class BuildSwift(build_py):
     def run(self):
         self._build_swift()
-        super().run()
-        if IS_IOS:
-            # build_py may carry a stale dylib in the build-lib tree from a
-            # previous macOS or Android build.  Remove it so bdist_wheel does
-            # not bundle a wrong-platform binary alongside the xcframework.
-            stale = Path(self.build_lib) / "pyswiftkit" / INSTALL_LIB
+        # build_py only ever adds to the build-lib tree, so a library a previous
+        # build copied there (another platform's, from the same checkout) would
+        # still be picked up by bdist_wheel.  Remove them all first; the copy
+        # below puts back the one this build staged — none at all for iOS, whose
+        # wheels carry the library in .frameworks/ instead.
+        for name in STAGED_LIB_NAMES:
+            stale = Path(self.build_lib) / "pyswiftkit" / name
             if stale.exists():
                 stale.unlink()
+        super().run()
 
     def _build_swift(self):
         include_dir = os.environ.get("CPATH") or sysconfig.get_path("include")
@@ -281,10 +347,7 @@ class BuildSwift(build_py):
                 "CPATH": include_dir,
             }
 
-            cmd = [
-                "swift", "build",
-                "-c", SWIFT_BUILD_CONFIG,
-                "--product", "PySwiftKit",
+            args = [
                 "--swift-sdk", IOS_TRIPLE,
                 "--disable-sandbox",
                 "-Xcc", f"-isystem{include_dir}",
@@ -314,12 +377,6 @@ class BuildSwift(build_py):
                     pylib_name = ldlibrary.removeprefix("lib").removesuffix(".dylib")
                     _py_link_args = [f"-L{libdir}", f"-l{pylib_name}"]
 
-            # SwiftPM normalises the triple in the build dir by stripping the OS
-            # version (e.g. ios13.0 → ios), so the output lives at:
-            #   .build/x86_64-apple-ios-simulator/  not  .build/x86_64-apple-ios13.0-simulator/
-            _ios_build_triple = re.sub(r"ios\d+[\.\d]*", "ios", IOS_TRIPLE)
-            src = HERE / ".build" / _ios_build_triple / SWIFT_BUILD_CONFIG / SWIFT_ARTIFACT
-
             # Ensure the Swift SDK bundle is registered so --swift-sdk resolves
             # the iOS sysroot correctly (needed on Xcode 26+ which broke built-in
             # Apple-platform triple lookup), then patch its toolset with the
@@ -329,7 +386,7 @@ class BuildSwift(build_py):
                 _patch_ios_sdk_python_linker(IOS_TRIPLE, _py_link_args)
 
             print(f"[pyswiftkit] swift build  iOS triple={IOS_TRIPLE}  CPATH={include_dir}")
-            subprocess.check_call(cmd, cwd=HERE, env=env)
+            src = _swift_build(args, env) / SWIFT_ARTIFACT
 
             # Package the dylib as an xcframework so iOS app builders
             # (Briefcase, Kivy, etc.) can embed it in Frameworks/ at app-build
@@ -350,9 +407,7 @@ class BuildSwift(build_py):
             # iOS wheels ship the library exclusively via .frameworks/; remove
             # any stale dylib left by a previous macOS build so build_py does
             # not bundle a wrong-platform binary alongside the xcframework.
-            _stale = PKG_DIR / INSTALL_LIB
-            if _stale.exists():
-                _stale.unlink()
+            self._clear_staged_libs()
             return
 
         elif IS_ANDROID:
@@ -366,22 +421,25 @@ class BuildSwift(build_py):
             # cross-compiling clang — mixing in NDK-direct CFLAGS causes wrong
             # include paths and host/target mismatches.
             #
-            # The Android Swift SDK was built with a specific Swift development
-            # snapshot.  If SWIFT_SDK_TOOLCHAIN_BIN is set (or we find the matching
-            # toolchain automatically), prepend it to PATH so that `swift build`
-            # uses the right compiler instead of Xcode's bundled Swift.
+            # The Android Swift SDK was built with a specific Swift release.  If
+            # SWIFT_SDK_TOOLCHAIN_BIN is set (or we find the matching toolchain
+            # automatically), prepend it to PATH so that `swift build` uses the
+            # right compiler instead of Xcode's bundled Swift.
             toolchain_bin = os.environ.get("SWIFT_SDK_TOOLCHAIN_BIN", "")
             if not toolchain_bin:
                 # Auto-detect: look for a toolchain whose name contains the SDK name
-                # (e.g. "swift-6.3-DEVELOPMENT-SNAPSHOT-2026-01-06-a").
+                # (e.g. "swift-6.3.3-RELEASE").
                 sdk_base = SWIFT_SDK.replace("_android", "")  # strip platform suffix
-                tc_search = Path.home() / "Library/Developer/Toolchains"
-                for tc in sorted(tc_search.glob("*.xctoolchain")):
-                    if sdk_base in tc.name:
-                        candidate = tc / "usr" / "bin"
-                        if (candidate / "swift").exists():
-                            toolchain_bin = str(candidate)
-                            break
+                for tc_search in (Path.home() / "Library/Developer/Toolchains",
+                                  Path("/Library/Developer/Toolchains")):
+                    for tc in sorted(tc_search.glob("*.xctoolchain")):
+                        if sdk_base in tc.name:
+                            candidate = tc / "usr" / "bin"
+                            if (candidate / "swift").exists():
+                                toolchain_bin = str(candidate)
+                                break
+                    if toolchain_bin:
+                        break
 
             base_path = os.environ.get("PATH", "")
             path_with_toolchain = f"{toolchain_bin}:{base_path}" if toolchain_bin else base_path
@@ -412,16 +470,15 @@ class BuildSwift(build_py):
                 "LDFLAGS": "",
                 "CC": "",
                 "CXX": "",
+                # Read by the CPython package's manifest, to find the SDK bundle.
+                "SWIFT_SDK": SWIFT_SDK,
                 "SWIFT_ANDROID_HOME": os.environ.get(
                     "ANDROID_HOME",
                     str(Path.home() / "Library/Android/sdk"),
                 ),
             }
 
-            cmd = [
-                "swift", "build",
-                "-c", SWIFT_BUILD_CONFIG,
-                "--product", "PySwiftKit",
+            args = [
                 # Pass the full triple as the SDK identifier — SPM resolves both
                 # the SDK bundle and the target triple from a single argument, which
                 # ensures the per-arch toolset (with the correct -resource-dir) is
@@ -429,17 +486,12 @@ class BuildSwift(build_py):
                 # <triple> was selecting the wrong arch toolset.
                 "--swift-sdk", ANDROID_TRIPLE,
                 "--disable-sandbox",
-                # The 2026-03-05-a dev snapshot crashes (SIGSEGV) in
-                # PerformanceSILLinker during cross-module optimization (-O).
-                # Force -Onone to match the debug build that succeeds.
-                "-Xswiftc", "-Onone",
                 # -isystem marks Python headers as system includes, so the NDK
                 # sysroot headers (stdint.h, etc.) take priority for angle-bracket
                 # includes instead of being shadowed by Python's cross-compiled headers.
                 "-Xcc", f"-isystem{include_dir}",
+                *ANDROID_EXTRA_SWIFT_FLAGS,
             ]
-            # SwiftPM cross-compilation output: .build/<triple>/<config>/
-            src = HERE / ".build" / ANDROID_TRIPLE / SWIFT_BUILD_CONFIG / SWIFT_ARTIFACT
             print(f"[pyswiftkit] swift build  ANDROID triple={ANDROID_TRIPLE}  sdk={SWIFT_SDK}  toolchain={toolchain_bin or '(system)'}")
         elif IS_LINUX:
             # Native host build — cibuildwheel runs one container per arch, so
@@ -460,12 +512,7 @@ class BuildSwift(build_py):
                 "PIP_MODE": "1",
                 "CPATH": include_dir,
             }
-            cmd = [
-                "swift", "build",
-                "-c", SWIFT_BUILD_CONFIG,
-                "--product", "PySwiftKit",
-            ]
-            src = HERE / ".build" / SWIFT_BUILD_CONFIG / SWIFT_ARTIFACT
+            args = list(LINUX_FEATURE_MACROS)
             print(f"[pyswiftkit] swift build  LINUX  CPATH={include_dir}")
         else:
             # macOS: CPATH propagates to all compilation units automatically.
@@ -489,6 +536,7 @@ class BuildSwift(build_py):
                 else:
                     target_arches = []  # let swift build pick host arch
 
+            self._clear_staged_libs()
             PKG_DIR.mkdir(exist_ok=True)
             dst = PKG_DIR / INSTALL_LIB
 
@@ -499,46 +547,28 @@ class BuildSwift(build_py):
             # symbols instead resolve at runtime from the host interpreter.
             undefined_dynamic_lookup = ["-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup"]
 
-            if len(target_arches) <= 1:
-                cmd = [
-                    "swift", "build",
-                    "-c", SWIFT_BUILD_CONFIG,
-                    "--product", "PySwiftKit",
-                    *undefined_dynamic_lookup,
-                ]
-                if target_arches:
-                    cmd += ["--arch", target_arches[0]]
-                    src = HERE / ".build" / f"{target_arches[0]}-apple-macosx" / SWIFT_BUILD_CONFIG / SWIFT_ARTIFACT
-                else:
-                    src = HERE / ".build" / SWIFT_BUILD_CONFIG / SWIFT_ARTIFACT
-                print(f"[pyswiftkit] swift build  CPATH={include_dir}  arch={target_arches or 'host'}")
-                subprocess.check_call(cmd, cwd=HERE, env=env)
-                shutil.copy2(src, dst)
-                print(f"[pyswiftkit] copied {src.name} → pyswiftkit/{INSTALL_LIB}")
+            slices = []
+            for arch in target_arches or [None]:
+                args = [*undefined_dynamic_lookup]
+                if arch:
+                    args += ["--arch", arch]
+                print(f"[pyswiftkit] swift build  CPATH={include_dir}  arch={arch or 'host'}")
+                slices.append(_swift_build(args, env) / SWIFT_ARTIFACT)
+
+            if len(slices) == 1:
+                shutil.copy2(slices[0], dst)
+                print(f"[pyswiftkit] copied {slices[0].name} → pyswiftkit/{INSTALL_LIB}")
             else:
-                # universal2: build each slice, then lipo together.
-                slices = []
-                for arch in target_arches:
-                    cmd = [
-                        "swift", "build",
-                        "-c", SWIFT_BUILD_CONFIG,
-                        "--product", "PySwiftKit",
-                        "--arch", arch,
-                        *undefined_dynamic_lookup,
-                    ]
-                    print(f"[pyswiftkit] swift build  CPATH={include_dir}  arch={arch}")
-                    subprocess.check_call(cmd, cwd=HERE, env=env)
-                    slices.append(
-                        HERE / ".build" / f"{arch}-apple-macosx" / SWIFT_BUILD_CONFIG / SWIFT_ARTIFACT
-                    )
+                # universal2: one slice per architecture, lipo'd together.
                 subprocess.check_call(
                     ["lipo", "-create", *[str(s) for s in slices], "-output", str(dst)]
                 )
                 print(f"[pyswiftkit] lipo {[s.name for s in slices]} → pyswiftkit/{INSTALL_LIB}")
             return
 
-        subprocess.check_call(cmd, cwd=HERE, env=env)
+        src = _swift_build(args, env) / SWIFT_ARTIFACT
 
+        self._clear_staged_libs()
         dst = PKG_DIR / INSTALL_LIB
         PKG_DIR.mkdir(exist_ok=True)
         shutil.copy2(src, dst)
@@ -563,6 +593,19 @@ class BuildSwift(build_py):
             abi_dir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, abi_dir / INSTALL_LIB)
             print(f"[pyswiftkit] copied {src.name} → .libs/{ANDROID_ABI}/{INSTALL_LIB}")
+
+    @staticmethod
+    def _clear_staged_libs():
+        """Remove every library a previous build staged into the package.
+
+        The package directory is shared by all builds made from one checkout,
+        and package-data picks up whatever library is lying in it: a macOS
+        wheel built after a Linux one would carry libPySwiftKit.so as well.
+        """
+        for name in STAGED_LIB_NAMES:
+            stale = PKG_DIR / name
+            if stale.exists():
+                stale.unlink()
 
 
 setup(

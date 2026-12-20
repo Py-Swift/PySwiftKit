@@ -1,12 +1,12 @@
 import sys
 from pathlib import Path
 
-__version__ = "313.8.0"
+__version__ = "0.1.0"
 
 _HERE = Path(__file__).parent
 
 # Apple platforms get a Mach-O dylib; Linux and Android get an ELF .so.
-LIB_NAME = "libPySwiftKit.dylib" if sys.platform == "darwin" else "libPySwiftKit.so"
+LIB_NAME = "libPySwiftKit.dylib" if sys.platform in ("darwin", "ios") else "libPySwiftKit.so"
 
 
 def get_lib_dir() -> str:

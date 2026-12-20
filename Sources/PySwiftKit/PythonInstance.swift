@@ -1,5 +1,6 @@
 import Foundation
 import CPython
+import CPySwiftObject
 
 
 
@@ -9,7 +10,7 @@ nonisolated(unsafe) public let print_obj = PyDict_GetItemString(pyBuiltins, "pri
 
 
 public func pyPrint(_ o: PyPointer) {
-	PyObject_Print(o, stdout, Py_PRINT_RAW)
+	PyObject_Print(o, PySwift_stdout(), Py_PRINT_RAW)
 	print()
 }
 extension PyPointer {

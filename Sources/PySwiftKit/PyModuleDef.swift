@@ -6,28 +6,21 @@
 //
 
 import CPython
+import CPySwiftObject
 
 public extension PyObject {
     /// Swift equivalent of CPython's `PyObject_HEAD_INIT(NULL)` for statically-allocated objects.
-    /// Since 3.12 these are immortal, so `ob_refcnt` is `_Py_IMMORTAL_REFCNT`
-    /// (== `UINT_MAX` on 64-bit, GIL-enabled builds) rather than 0.
+    /// Since 3.12 these are immortal. How the header says so is not the same in
+    /// every Python version, so the value comes from the macro itself, through C.
     static var HEAD_INIT: Self {
-        var base = PyObject()
-        base.ob_refcnt = Py_ssize_t(UInt32.max)  // _Py_IMMORTAL_REFCNT
-        base.ob_type = nil
-        return base
+        PySwiftModuleDef_HeadInit().ob_base
     }
 }
 
 public extension PyModuleDef_Base {
     /// Swift equivalent of the `PyModuleDef_HEAD_INIT` macro (can't use the C macro from Swift).
     static var HEAD_INIT: Self {
-        .init(
-            ob_base: .HEAD_INIT,
-            m_init: nil,
-            m_index: 0,
-            m_copy: nil
-        )
+        PySwiftModuleDef_HeadInit()
     }
 }
 
@@ -54,7 +47,7 @@ public extension PyModuleDef {
     }
     
     nonisolated(unsafe) static var baseSlots: [PyModuleDef_Slot] = [
-        .init(slot: Py_mod_exec, value: unsafeBitCast(emptyPackagePath, to: UnsafeMutableRawPointer.self)),
+        .init(slot: PySwift_mod_exec, value: unsafeBitCast(emptyPackagePath, to: UnsafeMutableRawPointer.self)),
         .init()
     ]
     

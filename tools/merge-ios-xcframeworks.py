@@ -25,7 +25,6 @@ Run this after `cibuildwheel --platform ios` has produced all iOS wheels.
 from __future__ import annotations
 
 import argparse
-import os
 import plistlib
 import shutil
 import subprocess
@@ -33,6 +32,8 @@ import tempfile
 import zipfile
 from collections import defaultdict
 from pathlib import Path
+
+from _wheel import files_under, rewrite_wheel
 
 
 def _python_tag(wheel: Path) -> str:
@@ -147,16 +148,19 @@ def merge_ios_xcframeworks(wheelhouse: str) -> None:
                     print(f"  {pkey:20}  1 slice  → {dylib.parent.name}/{dylib.name}")
                 else:
                     # Multiple arches share the same platform+variant: lipo them.
-                    lipo_dir = tmp / "lipo" / pytag / xcf_name
+                    # One directory per platform, so the fat library keeps
+                    # its own file name: xcodebuild puts that name in the
+                    # bundle, and it has to be libPySwiftKit.dylib in every slice.
+                    lipo_dir = tmp / "lipo" / pytag / xcf_name / pkey
                     lipo_dir.mkdir(parents=True, exist_ok=True)
-                    fat_out = lipo_dir / f"{pkey}-{slices[0][1].name}"
+                    fat_out = lipo_dir / slices[0][1].name
                     lipo_cmd = (
                         ["lipo", "-create"]
                         + [str(d) for _, d in slices]
                         + ["-output", str(fat_out)]
                     )
                     arch_str = " + ".join("+".join(a) for a, _ in slices)
-                    print(f"  {pkey:20}  lipo {arch_str} → {fat_out.name}")
+                    print(f"  {pkey:20}  lipo {arch_str} → {pkey}/{fat_out.name}")
                     subprocess.check_call(lipo_cmd)
                     per_platform_dylibs.append(fat_out)
 
@@ -176,8 +180,7 @@ def merge_ios_xcframeworks(wheelhouse: str) -> None:
 
         # ── 3. Rewrite each wheel with its combined xcframework ────────────
         for wheel in ios_wheels:
-            pytag     = _python_tag(wheel)
-            tmp_wheel = wheel.with_suffix(".tmp.whl")
+            pytag = _python_tag(wheel)
 
             # Collect the combined xcframeworks for this Python version
             to_inject = {
@@ -190,29 +193,16 @@ def merge_ios_xcframeworks(wheelhouse: str) -> None:
                 continue
 
             print(f"\n[merge] rewriting {wheel.name}")
-            with (
-                zipfile.ZipFile(wheel, "r") as src,
-                zipfile.ZipFile(
-                    tmp_wheel, "w",
-                    compression=zipfile.ZIP_DEFLATED,
-                    compresslevel=6,
-                ) as dst,
-            ):
-                # Copy every entry that is NOT in .frameworks/
-                for item in src.infolist():
-                    if not item.filename.startswith(".frameworks/"):
-                        dst.writestr(item, src.read(item.filename))
-
-                # Add the combined xcframeworks
-                xcf_parent = tmp / "combined" / pytag
-                for xcf_name, xcf_dir in to_inject.items():
-                    for root, _, files in os.walk(xcf_dir):
-                        for fname in sorted(files):
-                            fp   = Path(root) / fname
-                            arcn = ".frameworks/" + str(fp.relative_to(xcf_parent))
-                            dst.write(fp, arcn)
-
-            tmp_wheel.replace(wheel)
+            files: dict[str, Path] = {}
+            for xcf_name, xcf_dir in to_inject.items():
+                files.update(files_under(xcf_dir, f".frameworks/{xcf_name}"))
+            # Everything that was under .frameworks/ goes, the combined bundles
+            # come in, and RECORD is written again for the result.
+            rewrite_wheel(
+                wheel,
+                add=files,
+                drop=lambda name: name.startswith(".frameworks/"),
+            )
             print(f"  ✓ {wheel.name}")
 
     print("\n[merge] done.")
