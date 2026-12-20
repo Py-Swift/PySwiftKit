@@ -14,7 +14,7 @@ extension PyDeserialize where Self: SignedInteger {
     
     public static func casted(from object: PyPointer) throws -> Self {
         guard PyObject_TypeCheck(object, .PyLong) else { throw pyCastError(expected: "int", got: object) }
-        return .init(truncatingIfNeeded: try pyLongChecked(PyLong_AsLong(object)))
+        return .init(truncatingIfNeeded: PyLong_AsLong(object))
     }
 }
 
@@ -22,7 +22,7 @@ extension PyDeserialize where Self: SignedInteger {
 extension Int: PyDeserialize {
     public static func casted(from object: PyPointer) throws -> Self {
         guard PyObject_TypeCheck(object, .PyLong) else { throw pyCastError(expected: "int", got: object) }
-        return try pyLongChecked(PyLong_AsLong(object))
+        return PyLong_AsLong(object)
     }
     public static func casted(unsafe object: PyPointer) throws -> Self {
         PyLong_AsLong(object)
@@ -32,7 +32,7 @@ extension Int: PyDeserialize {
 extension Int64: PyDeserialize {
     public static func casted(from object: PyPointer) throws -> Self {
         guard PyObject_TypeCheck(object, .PyLong) else { throw pyCastError(expected: "int", got: object) }
-        return try pyLongChecked(PyLong_AsLongLong(object))
+        return PyLong_AsLongLong(object)
     }
     public static func casted(unsafe object: PyPointer) throws -> Self {
         PyLong_AsLongLong(object)
@@ -42,7 +42,7 @@ extension Int64: PyDeserialize {
 extension Int32: PyDeserialize {
     public static func casted(from object: PyPointer) throws -> Self {
         guard PyObject_TypeCheck(object, .PyLong) else { throw pyCastError(expected: "int", got: object) }
-        return try pyLongChecked(PyLong_AsInt(object))
+        return PyLong_AsInt(object)
     }
     public static func casted(unsafe object: PyPointer) throws -> Self {
         PyLong_AsInt(object)

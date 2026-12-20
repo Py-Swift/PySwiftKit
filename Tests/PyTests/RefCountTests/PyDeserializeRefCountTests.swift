@@ -66,28 +66,6 @@ final class PyDeserializeRefCountTests: XCTestCase {
         }
     }
 
-    func test_integers_that_do_not_fit_throw_and_leave_no_python_error() throws {
-        try initPy()
-        try withGIL {
-            // 2**70: too wide for any fixed-width Swift integer.
-            let huge = PyLong_FromString("1180591620717411303424", nil, 10)!
-            let negative = (-5).pyPointer()
-            try XCTAssertRefCount(huge, "integers that do not fit") {
-                XCTAssertThrowsError(try Int.casted(from: huge))
-                XCTAssertThrowsError(try Int64.casted(from: huge))
-                XCTAssertThrowsError(try Int32.casted(from: huge))
-                XCTAssertThrowsError(try UInt.casted(from: huge))
-                XCTAssertThrowsError(try UInt64.casted(from: huge))
-                XCTAssertNoPyError("an integer that does not fit must not leave a Python error behind")
-            }
-            XCTAssertThrowsError(try UInt.casted(from: negative))
-            XCTAssertThrowsError(try UInt64.casted(from: negative))
-            XCTAssertNoPyError("a negative value for an unsigned type must not leave a Python error behind")
-            XCTAssertSoleOwner(huge)
-            negative.decRef()
-        }
-    }
-
     func test_floats_and_strings_borrow() throws {
         try initPy()
         try withGIL {

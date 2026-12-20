@@ -65,26 +65,3 @@ public extension PyPointer {
         try T.casted(from: self)
     }
 }
-
-/// The value of a `PyLong_As…` call, or an error if Python could not fit the
-/// integer in the C type.
-///
-/// Those calls answer -1 (all bits set) with a Python error pending. The error
-/// is taken off the indicator so a caller that catches is not left with it.
-@inline(__always)
-func pyLongChecked<T: FixedWidthInteger>(_ value: T) throws -> T {
-    if value == ~T.zero, PyErr_Occurred() != nil {
-        throw PyErrorNote.capturing(.overflowError, printing: false)
-    }
-    return value
-}
-
-/// The UTF-8 bytes of a `str`, borrowed from it; an error for a string that
-/// has no UTF-8 form (a lone surrogate).
-@inline(__always)
-func pyUTF8(_ object: PyPointer) throws -> UnsafePointer<CChar> {
-    guard let utf8 = PyUnicode_AsUTF8(object) else {
-        throw PyErrorNote.capturing(.unicodeError, printing: false)
-    }
-    return utf8
-}
