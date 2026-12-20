@@ -41,6 +41,11 @@ PyObject* _PySwiftObject_New(PyTypeObject *type) {
     return type->tp_alloc(type, 0);
 }
 
+void PySwiftObject_Free(PySwiftObject *self) {
+    Py_CLEAR(self->dict);
+    Py_TYPE(self)->tp_free((PyObject *)self);
+}
+
 PyTypeObject* PySwift_DateTimeType(void) {
     if (PyDateTimeAPI == NULL) {
         PyDateTime_IMPORT;

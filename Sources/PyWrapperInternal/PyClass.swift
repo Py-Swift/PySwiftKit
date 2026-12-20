@@ -342,6 +342,7 @@ public extension PyClass {
             if let ptr = s?.pointee.swift_ptr {
             Unmanaged<\(target ?? name)>.fromOpaque(ptr).release()
             }
+            PySwiftObject_Free(s)
             }
             """)).with(\.trailingTrivia, .newlines(2))
         )
@@ -357,6 +358,7 @@ public extension PyClass {
             if let ptr = s?.pointee.swift_ptr {
             Unmanaged<\(target ?? name)>.fromOpaque(ptr).release()
             }
+            PySwiftObject_Free(s)
             }
             """)).with(\.trailingTrivia, .newlines(2))
         )

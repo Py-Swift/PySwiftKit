@@ -157,6 +157,7 @@ extension PyClossure {
         } else {
             callExpr
         }
+        let callSource: ExprSyntax = funcThrows ? "try \(callExpr)" : "\(callExpr)"
         let body: CodeBlockSyntax = .init {
             if no_self && par_count == 0 {
                 
@@ -164,18 +165,15 @@ extension PyClossure {
                 extracts
             }
             if let return_type {
-                let rtn_call: ExprSyntaxProtocol = switch return_type.kind {
-                case .optionalType:
-                    MemberAccessExprSyntax(base: OptionalChainingExprSyntax(expression: call), name: .identifier("pyPointer()"))
-                default:
-                    if return_type.isPyPointer {
-                        call
-                    } else {
-                        MemberAccessExprSyntax(base: call, name: .identifier("pyPointer()"))
-                    }
+                if return_type.isOptPyPointer {
+                    // The method's own reference is handed on; nil is None.
+                    "return \(callSource) ?? .None"
+                } else if return_type.isPyPointer {
+                    ReturnStmtSyntax(expression: call)
+                } else {
+                    // Optional values convert themselves: nil is None.
+                    "return (\(callSource)).pyPointer()"
                 }
-                    
-                ReturnStmtSyntax(expression: rtn_call)
             } else {
                 call
                 "return .None"

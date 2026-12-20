@@ -212,7 +212,10 @@ extension ObjectInitializer {
                 }
                 ifKw
             }
-            setPointer()
+            // The new object first: if its init throws, the one in place stays.
+            "let __new__ = \(setPointer())"
+            "if let __old__ = __self__?.pointee.swift_ptr { Unmanaged<\(raw: cls)>.fromOpaque(__old__).release() }"
+            "__self__?.pointee.swift_ptr = __new__"
             ReturnStmtSyntax(expression: 0.makeLiteralSyntax())
         }
         return .init {
@@ -399,7 +402,7 @@ fileprivate extension ObjectInitializer {
 //        
 //    }
     
-    func setPointer(cls_unretained: Bool = false) -> SequenceExprSyntax {
+    func setPointer(cls_unretained: Bool = false) -> FunctionCallExprSyntax {
         //let _throws_ = __init__?.throws ?? false
         let _throws_ = funcThrows
         //let cls_unretained = false
@@ -429,13 +432,7 @@ fileprivate extension ObjectInitializer {
         ))
         
         
-        return .init {
-            //Expr(stringLiteral: "PySwiftObject_Cast(__self__).pointee.swift_ptr")
-            //            ExprSyntax(stringLiteral: "PySwiftObject_Cast(__self__).pointee.swift_ptr")
-            "__self__?.pointee.swift_ptr".expr
-            AssignmentExprSyntax()
-            toOpaque
-        }
+        return toOpaque
     }
     
     func initPySwiftTarget() -> FunctionCallExprSyntax {
@@ -494,6 +491,6 @@ fileprivate extension ObjectInitializer {
     }
     
     func initPySwiftTargetThrows() -> TryExprSyntax {
-        return .init(expression: initPySwiftTarget())
+        return .init(tryKeyword: .keyword(.try, trailingTrivia: .space), expression: initPySwiftTarget())
     }
 }
