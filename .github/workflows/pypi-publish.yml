@@ -1,0 +1,246 @@
+# Builds the pyswiftkit wheels (Python 3.13 - 3.15, every platform) and, for a
+# published GitHub release, uploads them to PyPI.
+#
+# PyPI accepts the upload because this repository and this file name are
+# registered there as a trusted publisher: no token is stored anywhere. Renaming
+# the file breaks that until PyPI is told the new name.
+#
+#   release published        build everything, then publish. The tag has to be
+#                            the package version (pyswiftkit/__init__.py), with
+#                            or without a leading "v".
+#   pull request             build everything, publish nothing. Only for pull
+#                            requests that change the packaging files below.
+#   run by hand (Actions)    build everything, publish nothing.
+
+name: PyPI wheels
+
+on:
+  release:
+    types: [published]
+  pull_request:
+    branches: ["master"]
+    paths:
+      - ".github/workflows/pypi-publish.yml"
+      - "pyproject.toml"
+      - "setup.py"
+      - "pyswiftkit/**"
+      - "tools/**"
+      - "Package.swift"
+      - "Sources/CPySwiftObject/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer commit on a pull request replaces the run in progress. A release
+# build is never cancelled.
+concurrency:
+  group: pypi-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CIBUILDWHEEL_VERSION: "4.4.0"
+  # The Swift release used where the runner has to be given one: Android and
+  # Windows here, Linux in pyproject.toml (before-all). macOS and iOS use Xcode's.
+  SWIFT_VERSION: "6.3.3"
+  # sha256 of that release's Android SDK bundle, as swift.org lists it.
+  SWIFT_ANDROID_SDK_CHECKSUM: "d160cc3206dd1886dae3fef2337af5e25ec034692cd0ec225721c56cc69da7f5"
+  # The NDK the Swift Android SDK is linked against.
+  ANDROID_NDK_VERSION: "27.3.13750724"
+
+jobs:
+  # A release whose tag is not the package version stops here, before an hour
+  # of builds.
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the package version
+        id: read
+        run: |
+          version="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' pyswiftkit/__init__.py)"
+          if [ -z "$version" ]; then
+            echo "::error::no __version__ in pyswiftkit/__init__.py"
+            exit 1
+          fi
+          echo "pyswiftkit $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: The release tag is that version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ steps.read.outputs.version }}
+        run: |
+          if [ "${TAG#v}" != "$VERSION" ]; then
+            echo "::error::release tag $TAG is not the package version $VERSION (pyswiftkit/__init__.py)"
+            exit 1
+          fi
+
+  wheels:
+    name: ${{ matrix.target }} ${{ matrix.python }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # One job per Python version and target: every wheel is a full Swift
+        # build, and they are quicker side by side than one after another.
+        python: [cp313, cp314, cp315]
+        target:
+          - macos-arm64
+          - macos-x86_64
+          - ios
+          - android
+          - linux-x86_64
+          - linux-aarch64
+          - windows-x86_64
+        include:
+          - target: macos-arm64
+            os: macos-26
+            platform: macos
+            archs: arm64
+          # There is no Intel runner with a new enough Xcode: built on Apple
+          # silicon for x86_64, and tested there through Rosetta.
+          - target: macos-x86_64
+            os: macos-26
+            platform: macos
+            archs: x86_64
+          - target: ios
+            os: macos-26
+            platform: ios
+            archs: arm64_iphoneos arm64_iphonesimulator x86_64_iphonesimulator
+          - target: android
+            os: macos-26
+            platform: android
+            archs: arm64_v8a x86_64
+          # Native runners rather than QEMU: emulating a full Swift compile for
+          # aarch64 takes hours.
+          - target: linux-x86_64
+            os: ubuntu-latest
+            platform: linux
+            archs: x86_64
+          - target: linux-aarch64
+            os: ubuntu-24.04-arm
+            platform: linux
+            archs: aarch64
+          - target: windows-x86_64
+            os: windows-latest
+            platform: windows
+            archs: AMD64
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # ---- Swift -----------------------------------------------------------
+
+      - name: Xcode
+        if: runner.os == 'macOS'
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Rosetta
+        if: matrix.target == 'macos-x86_64'
+        run: softwareupdate --install-rosetta --agree-to-license
+
+      # The Swift Android SDK only works with the swift.org toolchain of the
+      # same release, not with Xcode's. setup.py finds that toolchain by name
+      # in ~/Library/Developer/Toolchains and puts it first on PATH.
+      - name: Swift toolchain and Android SDK
+        if: matrix.platform == 'android'
+        run: |
+          set -euo pipefail
+          tag="swift-${SWIFT_VERSION}-RELEASE"
+          base="https://download.swift.org/swift-${SWIFT_VERSION}-release"
+
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/swift.pkg" "$base/xcode/$tag/$tag-osx.pkg"
+          installer -pkg "$RUNNER_TEMP/swift.pkg" -target CurrentUserHomeDirectory
+          rm "$RUNNER_TEMP/swift.pkg"
+          swift="$HOME/Library/Developer/Toolchains/$tag.xctoolchain/usr/bin/swift"
+          "$swift" --version
+
+          "$swift" sdk install "$base/android-sdk/$tag/${tag}_android.artifactbundle.tar.gz" \
+            --checksum "$SWIFT_ANDROID_SDK_CHECKSUM"
+
+          # The SDK bundle carries Swift's side only; the C library and headers
+          # are the NDK's, linked into it by its own setup script.
+          ndk="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+          if [ ! -d "$ndk" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ANDROID_NDK_VERSION" > /dev/null
+          fi
+          ANDROID_NDK_HOME="$ndk" \
+            "$HOME/Library/org.swift.swiftpm/swift-sdks/${tag}_android.artifactbundle/swift-android/scripts/setup-android-sdk.sh"
+          "$swift" sdk list
+
+      - name: Swift toolchain
+        if: runner.os == 'Windows'
+        uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: swift-${{ env.SWIFT_VERSION }}-release
+          swift-build: ${{ env.SWIFT_VERSION }}-RELEASE
+
+      - name: Swift version
+        if: runner.os != 'Linux'
+        run: swift --version
+
+      # ---- Build -----------------------------------------------------------
+
+      # Only runs cibuildwheel, which brings each wheel's own Python itself.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install cibuildwheel
+        run: python -m pip install "cibuildwheel==${{ env.CIBUILDWHEEL_VERSION }}"
+
+      # What is built, and how, is in pyproject.toml ([tool.cibuildwheel]).
+      # On Linux this runs in a manylinux container, which gets its Swift
+      # toolchain there (before-all).
+      - name: Build wheels
+        run: python -m cibuildwheel --platform ${{ matrix.platform }} --archs "${{ matrix.archs }}" --output-dir wheelhouse
+        env:
+          CIBW_BUILD: ${{ matrix.python }}-*
+          CIBW_BUILD_VERBOSITY: 1
+
+      # Each iOS wheel is built with one slice of libPySwiftKit.xcframework.
+      # An app needs device and simulator together, so every wheel gets them all.
+      - name: Merge the iOS slices
+        if: matrix.platform == 'ios'
+        run: python tools/merge-ios-xcframeworks.py wheelhouse
+
+      - name: Wheels
+        shell: bash
+        run: ls -l wheelhouse
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-${{ matrix.target }}-${{ matrix.python }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI
+    needs: [version, wheels]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # what PyPI's trusted publishing checks
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wheels-*
+          merge-multiple: true
+          path: dist
+
+      - name: Wheels
+        run: ls -l dist
+
+      - uses: pypa/gh-action-pypi-publish@release/v1
