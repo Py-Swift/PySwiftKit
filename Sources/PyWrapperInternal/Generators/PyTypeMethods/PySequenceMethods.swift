@@ -43,6 +43,7 @@ struct PySequenceMethodsGenerator {
 	let cls: String
     let external: Bool
     let swift_mode: SwiftMode
+    let isolation: PyClass.ActorIsolation
 	
 	var methods: [any PySequenceMethodProtocol] {
 		return [
@@ -81,10 +82,7 @@ struct PySequenceMethodsGenerator {
         
         let name = external ? "\(cls)_tp_as_sequence" : "tp_as_sequence"
         let modifiers = DeclModifierListSyntax {
-            if swift_mode == .v6 {
-                //DeclModifierSyntax.MainActor
-            }
-            DeclModifierSyntax.nonisolated_unsafe
+            isolation.declModifier
             if external {
                 DeclModifierSyntax.fileprivate
             } else {
@@ -101,10 +99,11 @@ struct PySequenceMethodsGenerator {
 		
 	}
 	
-    init(cls: String, external: Bool = false, swift_mode: SwiftMode) {
+    init(cls: String, external: Bool = false, swift_mode: SwiftMode, isolation: PyClass.ActorIsolation) {
         self.cls = cls
         self.external = external
         self.swift_mode = swift_mode
+        self.isolation = isolation
     }
 	
 }

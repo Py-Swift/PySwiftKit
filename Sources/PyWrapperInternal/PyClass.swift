@@ -133,15 +133,15 @@ extension PyClass {
         let base_methods = bases.lazy.compactMap {[unowned self] base -> VariableDeclSyntax? in
             switch base {
             case .async:
-                    PyAsyncMethodsGenerator(cls: name, swift_mode: swift_mode).variDecl
+                    PyAsyncMethodsGenerator(cls: name, swift_mode: swift_mode, isolation: isolation).variDecl
             case .sequence:
-                PySequenceMethodsGenerator(cls: name, swift_mode: swift_mode).variDecl
+                PySequenceMethodsGenerator(cls: name, swift_mode: swift_mode, isolation: isolation).variDecl
             case .mapping:
-                PyMappingMethodsGenerator(cls: name, swift_mode: swift_mode).variDecl
+                PyMappingMethodsGenerator(cls: name, swift_mode: swift_mode, isolation: isolation).variDecl
             case .buffer:
                 nil
             case .number:
-                PyNumberMethodsGenerator(cls: name, external: false, swift_mode: swift_mode).variDecl
+                PyNumberMethodsGenerator(cls: name, external: false, swift_mode: swift_mode, isolation: isolation).variDecl
             case .hash:
                 tp_hash(target: name)
             case .str:
@@ -169,15 +169,15 @@ extension PyClass {
                 for base in self.bases {
                     switch base {
                     case .async:
-                        PyAsyncMethodsGenerator(cls: name, swift_mode: swift_mode).variDecl
+                        PyAsyncMethodsGenerator(cls: name, swift_mode: swift_mode, isolation: isolation).variDecl
                     case .sequence:
-                        PySequenceMethodsGenerator(cls: name, swift_mode: swift_mode).variDecl
+                        PySequenceMethodsGenerator(cls: name, swift_mode: swift_mode, isolation: isolation).variDecl
                     case .mapping:
-                        PyMappingMethodsGenerator(cls: name, swift_mode: swift_mode).variDecl
+                        PyMappingMethodsGenerator(cls: name, swift_mode: swift_mode, isolation: isolation).variDecl
                     case .buffer:
                         ""
                     case .number:
-                        PyNumberMethodsGenerator(cls: name, external: false, swift_mode: swift_mode).variDecl
+                        PyNumberMethodsGenerator(cls: name, external: false, swift_mode: swift_mode, isolation: isolation).variDecl
                     case .hash:
                         tp_hash(target: name)
                     case .str:
@@ -214,15 +214,15 @@ extension PyClass {
             contentsOf: self.bases.compactMap{ base -> VariableDeclSyntax? in
                 switch base {
                 case .async:
-                    PyAsyncMethodsGenerator(cls: name, external: true, swift_mode: swift_mode).variDecl
+                    PyAsyncMethodsGenerator(cls: name, external: true, swift_mode: swift_mode, isolation: isolation).variDecl
                 case .sequence:
-                    PySequenceMethodsGenerator(cls: name, external: true, swift_mode: swift_mode).variDecl
+                    PySequenceMethodsGenerator(cls: name, external: true, swift_mode: swift_mode, isolation: isolation).variDecl
                 case .mapping:
-                    PyMappingMethodsGenerator(cls: name, external: true, swift_mode: swift_mode).variDecl
+                    PyMappingMethodsGenerator(cls: name, external: true, swift_mode: swift_mode, isolation: isolation).variDecl
                 case .buffer:
-                    PyBufferGenerator(cls: name, external: true, swift_mode: swift_mode).variDecl
+                    PyBufferGenerator(cls: name, external: true, swift_mode: swift_mode, isolation: isolation).variDecl
                 case .number:
-                    PyNumberMethodsGenerator(cls: name, external: true, swift_mode: swift_mode).variDecl
+                    PyNumberMethodsGenerator(cls: name, external: true, swift_mode: swift_mode, isolation: isolation).variDecl
                 case .hash:
                     _tp_hash(target: name)
                 case .str:
