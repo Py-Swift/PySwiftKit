@@ -135,7 +135,8 @@ struct PyStructGenerator: MemberMacro {
                     pyname: info.name ?? structNameString,
                     bases: info.bases,
                     base_type: .none,
-                    options: type_struct_options
+                    options: type_struct_options,
+                    isolation: .nonisolated
                 )
                 
                 let swift6_prefix = switch swift_mode {
@@ -144,12 +145,12 @@ struct PyStructGenerator: MemberMacro {
                 }
                 let publicString = isPublic ? "public " : ""
                 var decls: [DeclSyntax] = [
-                    "\n\(raw: swift6_prefix)\(raw: publicString)static var pyTypeObject = \(raw: type_struct.output)",
+                    "\n\(raw: "nonisolated(unsafe) ")\(raw: publicString)static var pyTypeObject = \(raw: type_struct.output)",
                     .init(type_struct.createPyType(swift_mode: swift_mode))
                 ]
                 
                 if hasGetSets {
-                    let getsets = PyGetSetDefs(cls: structNameString.typeSyntax, properties: py_properties, swift_mode: swift_mode)
+                    let getsets = PyGetSetDefs(cls: structNameString.typeSyntax, properties: py_properties, swift_mode: swift_mode, isolation: .nonisolated)
                     decls.append(getsets.output)
                 }
                 if hasMethods {
@@ -215,7 +216,8 @@ struct PyStructGenerator: MemberMacro {
                     name: structName,
                     pyname: info.name ?? structName,
                     bases: bases,
-                    options: type_struct_options
+                    options: type_struct_options,
+                    isolation: .nonisolated
                 )
                 
                 
@@ -228,7 +230,8 @@ struct PyStructGenerator: MemberMacro {
                     base_type: .none,
                     external: info.external,
                     swift_mode: swift_mode,
-                    self_ref: false
+                    self_ref: false,
+                    isolation: .mainActor
                 )
                 let py_methods = PyMethods(cls: structName, input: methods, base_type: .none, swift_mode: swift_mode)
                 
@@ -239,7 +242,7 @@ struct PyStructGenerator: MemberMacro {
                 }
                 
                 if hasGetSets {
-                    let getsets = PyGetSetDefs(cls: structName.typeSyntax, properties: py_properties, swift_mode: swift_mode)
+                    let getsets = PyGetSetDefs(cls: structName.typeSyntax, properties: py_properties, swift_mode: swift_mode, isolation: .nonisolated)
                     decls.append(getsets.output)
                 }
                 let swift6_prefix = switch swift_mode {
@@ -247,7 +250,7 @@ struct PyStructGenerator: MemberMacro {
                     case .v6: "@MainActor "
                 }
                 return decls + [
-                    "\n\(raw: swift6_prefix)static var pyTypeObject = \(raw: type_struct.output)",
+                    "\n\(raw: "nonisolated(unsafe) ")static var pyTypeObject = \(raw: type_struct.output)",
                     .init(type_struct.createPyType(swift_mode: swift_mode)),
                     py_cls.asPyPointer(nil),
                     py_cls.asUnretainedPyPointer(nil)

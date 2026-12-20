@@ -2,15 +2,16 @@
 //  PySwiftKit.swift
 //  PySwiftKit
 //
-@_exported import CPython
+@_exported @preconcurrency import CPython
 @_exported import PyProtocols
-@_exported import CPySwiftObject
+@_exported @preconcurrency import CPySwiftObject
 
 
 public extension PyPointer {
     func decRef() { Py_DecRef(self) }
 }
 
+extension PyPointer {}
 
 
 @inlinable

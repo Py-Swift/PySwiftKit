@@ -42,7 +42,7 @@ func emptyPackagePath(_ module: PyPointer?) -> Int32 {
 }
 
 public extension PyModuleDef {
-    
+    nonisolated(unsafe)
     static var emptyPackagePath: inquiry = { module in
         "__path__".withCString { path in
             let emptyPaths = PyList_New(0)!
@@ -53,7 +53,7 @@ public extension PyModuleDef {
         return 0
     }
     
-    static var baseSlots: [PyModuleDef_Slot] = [
+    nonisolated(unsafe) static var baseSlots: [PyModuleDef_Slot] = [
         .init(slot: Py_mod_exec, value: unsafeBitCast(emptyPackagePath, to: UnsafeMutableRawPointer.self)),
         .init()
     ]
@@ -91,7 +91,7 @@ public extension PyModuleDef {
             m_base: base,
             m_name: cString(name),
             m_doc: _doc,
-            m_size: -1,
+            m_size: size,
             m_methods: methods,
             m_slots: nil,//&baseSlots,
             m_traverse: nil,

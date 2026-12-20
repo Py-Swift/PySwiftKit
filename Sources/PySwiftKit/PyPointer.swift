@@ -3,12 +3,17 @@
 //  PySwiftKit
 //
 
-import CPython
+@preconcurrency import CPython
+
+
 
 public extension PyPointer {
-    static var None: Self { __Py_None__ }
-    static var True: Self { __Py_True__ }
-    static var False: Self { __Py_False__ }
+    nonisolated(unsafe) static let None: Self =  __Py_None__
+    nonisolated(unsafe) static var True: Self = __Py_True__
+    nonisolated(unsafe) static var False: Self = __Py_False__
+    
+    nonisolated(unsafe) static var PyExc_NotImplementedError: Self = CPython.PyExc_NotImplementedError
+    nonisolated(unsafe) static var PyExc_IndexError: Self = CPython.PyExc_IndexError
 }
 
 public extension PyPointer {

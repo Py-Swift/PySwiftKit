@@ -82,8 +82,9 @@ struct PySequenceMethodsGenerator {
         let name = external ? "\(cls)_tp_as_sequence" : "tp_as_sequence"
         let modifiers = DeclModifierListSyntax {
             if swift_mode == .v6 {
-                DeclModifierSyntax.MainActor
+                //DeclModifierSyntax.MainActor
             }
+            DeclModifierSyntax.nonisolated_unsafe
             if external {
                 DeclModifierSyntax.fileprivate
             } else {

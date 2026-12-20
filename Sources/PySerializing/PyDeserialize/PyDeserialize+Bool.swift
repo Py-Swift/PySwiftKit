@@ -9,9 +9,9 @@ import PySwiftKit
 extension Bool: PyDeserialize {
     
     public static func casted(unsafe object: PyPointer) throws -> Bool {
-        if object == __Py_True__ {
+        if object == .True {
             true
-        } else if object == __Py_False__ {
+        } else if object == .False {
             false
         } else {
             throw PyStandardException.typeError
@@ -19,9 +19,9 @@ extension Bool: PyDeserialize {
     }
     
     public static func casted(from object: PyPointer) throws -> Bool {
-        if object == __Py_True__ {
+        if object == .True {
             true
-        } else if object == __Py_False__ {
+        } else if object == .False {
             false
         } else {
             throw PyStandardException.typeError

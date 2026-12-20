@@ -4,7 +4,7 @@
 //
 //  Created by CodeBuilder on 24/10/2025.
 //
-import CPython
+@preconcurrency import CPython
 
 public enum PyStandardException: PyException {
     case arithmeticError
@@ -158,7 +158,7 @@ public func handlePyException(type: PyPointer) -> PyStandardException? {
     }
 }
 
-public func getPyException(type: PyStandardException) -> PyPointer {
+nonisolated public func getPyException(type: PyStandardException) -> PyPointer {
     switch type {
     case .arithmeticError: PyExc_ArithmeticError
     case .assertionError: PyExc_AssertionError
@@ -238,6 +238,7 @@ public func setPyException(type: PyStandardException, message: String) {
     }
 }
 
+nonisolated(unsafe)
 let swiftException = PyErr_NewException("SwiftError", nil, nil)
 
 public extension Error {

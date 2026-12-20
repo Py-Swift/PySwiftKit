@@ -5,7 +5,7 @@ import CompilerPluginSupport
 
 let env = ProcessInfo.processInfo.environment
 
-let local = false
+let local = true
 let localGenerators = true
 let dev_mode = true
 
@@ -127,12 +127,15 @@ func package_targets() -> [Target] {
             path: "Sources/CPySwiftObject",
             publicHeadersPath: ".",
             cSettings: PythonMode.cSettings,
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            //swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .target(
             name: "PySerializing",
             dependencies: ["CPython", "PySwiftKit"],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            //swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings:  [
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault")
+            ]
         ),
         .target(
             name: "PySwiftKit",
@@ -142,7 +145,10 @@ func package_targets() -> [Target] {
                 "PyProtocols",
                 "PyWrapperInfo"
             ],
-            swiftSettings: [.swiftLanguageMode(.v5)] + PythonMode.swiftSettings
+            //swiftSettings: [.swiftLanguageMode(.v5)] + PythonMode.swiftSettings
+            swiftSettings: PythonMode.swiftSettings + [
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault")
+            ]
         ),
         .target(
             name: "PySwiftConcurrency",
@@ -151,18 +157,19 @@ func package_targets() -> [Target] {
                 "CPySwiftObject",
                 "PyProtocols"
             ],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            //swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .target(
             name: "PyWrapperInfo",
             dependencies: [],
             path: "Sources/PyWrapperInfo",
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            //swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .target(
             name: "PyProtocols",
             dependencies: ["CPython"],
-            swiftSettings: [.swiftLanguageMode(.v5)] + PythonMode.swiftSettings
+            //swiftSettings: [.swiftLanguageMode(.v5)] + PythonMode.swiftSettings
+            swiftSettings:  PythonMode.swiftSettings
         ),
         .target(
             name: "PySwiftWrapper",
@@ -175,7 +182,8 @@ func package_targets() -> [Target] {
                 //.product(name: "PySwiftGenerators", package: "PySwiftGenerators"),
                 //.product(name: "SwiftSyntaxWrapper", package: "PySwiftGenerators"),
             ],
-            swiftSettings: [.swiftLanguageMode(.v5)] + PythonMode.swiftSettings
+            //swiftSettings: [.swiftLanguageMode(.v5)] + PythonMode.swiftSettings
+            swiftSettings:  PythonMode.swiftSettings
         ),
         .target(
             name: "PyWrapperInternal",
@@ -208,7 +216,8 @@ func get_targets() -> [Target] {
             dependencies: [
                 "PySwiftKit", "PySerializing", "PySwiftWrapper",
             ],
-            swiftSettings: PythonMode.swiftSettings + [.swiftLanguageMode(.v5)]
+            //swiftSettings: PythonMode.swiftSettings + [.swiftLanguageMode(.v5)]
+            swiftSettings:  PythonMode.swiftSettings
         )
     )
     add_test_targets(&targets)
@@ -220,7 +229,7 @@ func add_test_targets(_ targets: inout [Target]) {
         name: "PyTests",
         dependencies: ["CPython", "PySwiftKit", "PySerializing", "PySwiftWrapper"],
         resources: [.copy("python3.13"), .copy("pyswiftwrapper_tests.py")],
-        swiftSettings: [.swiftLanguageMode(.v5)]
+        //swiftSettings: [.swiftLanguageMode(.v5)]
     ))
 }
 

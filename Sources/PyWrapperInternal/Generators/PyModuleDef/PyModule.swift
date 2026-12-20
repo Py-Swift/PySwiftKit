@@ -45,7 +45,7 @@ extension PyModule {
         
         return .init(
             leadingTrivia: .lineComment("// #### PyModuleDef ####").appending(.newlines(2) as Trivia),
-            modifiers: [.static], .var,
+            modifiers: [.nonisolated_unsafe, .static], .var,
             name: .init(stringLiteral: "py_module"),
             type: .init(type: TypeSyntax(stringLiteral: "PyModuleDef")),
             initializer: .init(value: call)

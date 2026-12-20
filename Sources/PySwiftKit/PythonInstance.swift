@@ -4,8 +4,8 @@ import CPython
 
 
 
-public let pyBuiltins = PyEval_GetBuiltins()
-public let print_obj = PyDict_GetItemString(pyBuiltins, "print")
+nonisolated(unsafe) public let pyBuiltins = PyEval_GetBuiltins()
+nonisolated(unsafe) public let print_obj = PyDict_GetItemString(pyBuiltins, "print")
 
 
 public func pyPrint(_ o: PyPointer) {

@@ -24,6 +24,7 @@ class PyClassArguments {
     var self_ref: Bool = false
     var swift_mode: SwiftMode = .v5
     
+    
     init(node: AttributeSyntax) {
         if let arguments = node.arguments {
             switch arguments {
@@ -107,6 +108,7 @@ class PyClassArguments {
             default: break
             }
         }
+        
     }
     
     
@@ -176,7 +178,8 @@ final class PyClassResult {
             pyname: info.name ?? cls_name,
             bases: info.bases,
             base_type: info.base_type,
-            options: type_struct_options
+            options: type_struct_options,
+            isolation: .nonisolated
         )
         let py_cls = PyClass(
             name: cls_name,
@@ -185,15 +188,16 @@ final class PyClassResult {
             unretained: info.unretained,
             external: true,
             swift_mode: info.swift_mode,
-            self_ref: info.self_ref
+            self_ref: info.self_ref,
+            isolation: .mainActor
         )
         var decls: [DeclSyntax] = try py_cls.externalDecls() + [
             "\nfileprivate var \(raw: cls_name)_pyTypeObject = \(raw: type_struct.output)",
             .init(type_struct.createPyType(swift_mode: info.swift_mode))
         ]
-        
+        fatalError()
         if hasGetSets {
-            let getsets = PyGetSetDefs(cls: cls_name.typeSyntax, properties: py_properties, external: info.external, swift_mode: info.swift_mode)
+            let getsets = PyGetSetDefs(cls: cls_name.typeSyntax, properties: py_properties, external: info.external, swift_mode: info.swift_mode, isolation: .nonisolated)
             decls.append(getsets.output)
         }
         if hasMethods {
@@ -237,7 +241,8 @@ final class PyClassResult {
             pyname: info.name ?? cls_name,
             bases: info.bases,
             base_type: info.base_type,
-            options: type_struct_options
+            options: type_struct_options,
+            isolation: .nonisolated
         )
         let py_cls = PyClass(
             name: cls_name,
@@ -246,7 +251,8 @@ final class PyClassResult {
             unretained: info.unretained,
             external: true,
             swift_mode: info.swift_mode,
-            self_ref: info.self_ref
+            self_ref: info.self_ref,
+            isolation: .mainActor
         )
         var decls: [DeclSyntax] = try py_cls.externalDecls() + [
             "\nfileprivate var \(raw: cls_name)_pyTypeObject = \(raw: type_struct.output)",
@@ -254,9 +260,9 @@ final class PyClassResult {
             py_cls.asPyPointer(cls_name),
             py_cls.asUnretainedPyPointer(cls_name)
         ]
-        
+        fatalError()
         if hasGetSets {
-            let getsets = PyGetSetDefs(cls: cls_name.typeSyntax, properties: py_properties, external: info.external, swift_mode: info.swift_mode)
+            let getsets = PyGetSetDefs(cls: cls_name.typeSyntax, properties: py_properties, external: info.external, swift_mode: info.swift_mode, isolation: .nonisolated)
             decls.append(getsets.output)
         }
         if hasMethods {
@@ -281,6 +287,8 @@ struct PySwiftClassGenerator: MemberMacro {
         let info = PyClassArguments(node: node)
         let members = Array(declaration.memberBlock.members)
         let swift_mode = info.swift_mode
+        let isolation: PyClass.ActorIsolation = declaration.attributes.isMainActor ? .mainActor : .nonisolated
+        
         //
         switch declaration.kind {
         case .classDecl:
@@ -319,7 +327,8 @@ struct PySwiftClassGenerator: MemberMacro {
                 pyname: info.name ?? cls_name,
                 bases: info.bases,
                 base_type: info.base_type,
-                options: type_struct_options
+                options: type_struct_options,
+                isolation: isolation
             )
             //            let py_cls = PyClass(
             //                name: cls_name,
@@ -333,12 +342,12 @@ struct PySwiftClassGenerator: MemberMacro {
             }
             let publicString = "public " //isPublic ? "public " : ""
             var decls: [DeclSyntax] = [
-                "\n\(raw: swift6_prefix)\(raw: publicString)static var pyTypeObject = \(raw: type_struct.output)",
+                "\n\(raw: "\(isolation == .mainActor ? "@MainActor" : "nonisolated(unsafe)") ")\(raw: publicString)static var pyTypeObject = \(raw: type_struct.output)",
                 .init(type_struct.createPyType(swift_mode: swift_mode))
             ]
             
             if hasGetSets {
-                let getsets = PyGetSetDefs(cls: cls_name.typeSyntax, properties: py_properties, swift_mode: swift_mode)
+                let getsets = PyGetSetDefs(cls: cls_name.typeSyntax, properties: py_properties, swift_mode: swift_mode, isolation: isolation)
                 decls.append(getsets.output)
             }
             if hasMethods {
@@ -412,7 +421,8 @@ struct PySwiftClassGenerator: MemberMacro {
                 name: cls_name,
                 pyname: info.name ?? cls_name,
                 bases: bases,
-                options: type_struct_options
+                options: type_struct_options,
+                isolation: isolation
             )
             
             
@@ -426,7 +436,8 @@ struct PySwiftClassGenerator: MemberMacro {
                 unretained: info.unretained,
                 external: info.external,
                 swift_mode: swift_mode,
-                self_ref: info.self_ref
+                self_ref: info.self_ref,
+                isolation: isolation
             )
             let py_methods = PyMethods(cls: cls_name, input: methods, base_type: info.base_type, swift_mode: swift_mode)
             
@@ -437,7 +448,7 @@ struct PySwiftClassGenerator: MemberMacro {
             }
             
             if hasGetSets {
-                let getsets = PyGetSetDefs(cls: cls_name.typeSyntax, properties: py_properties, swift_mode: swift_mode)
+                let getsets = PyGetSetDefs(cls: cls_name.typeSyntax, properties: py_properties, swift_mode: swift_mode, isolation: isolation)
                 decls.append(getsets.output)
             }
             let swift6_prefix = switch swift_mode {
@@ -445,7 +456,7 @@ struct PySwiftClassGenerator: MemberMacro {
             case .v6: "@MainActor "
             }
             return decls + [
-                "\n\(raw: swift6_prefix)public static var pyTypeObject = \(raw: type_struct.output)",
+                "\n\(raw: "\(isolation == .mainActor ? "@MainActor" : "nonisolated(unsafe)") ")public static var pyTypeObject = \(raw: type_struct.output)",
                 .init(type_struct.createPyType(swift_mode: swift_mode)),
                 py_cls.asPyPointer(nil),
                 py_cls.asUnretainedPyPointer(nil)
@@ -477,7 +488,7 @@ extension PySwiftClassGenerator: ExtensionMacro {
         let pyclass_args = PyClassArguments(node: node)
         
         let external = pyclass_args.external
-        
+        let isolation: PyClass.ActorIsolation = declaration.attributes.isMainActor ? .mainActor : .nonisolated
         
         if let cls = declaration.as(ClassDeclSyntax.self) {
             let py_cls = PyClass(
@@ -488,7 +499,8 @@ extension PySwiftClassGenerator: ExtensionMacro {
                 unretained: pyclass_args.unretained,
                 external: external,
                 swift_mode: pyclass_args.swift_mode,
-                self_ref: pyclass_args.self_ref
+                self_ref: pyclass_args.self_ref,
+                isolation: isolation
             )
             
             var output: [ExtensionDeclSyntax] = []

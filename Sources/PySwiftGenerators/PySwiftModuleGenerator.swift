@@ -198,13 +198,14 @@ struct PySwiftModuleGenerator: MemberMacro {
         
         let classes = pyClassNames(decl: structDecl)
         
-        let customSlotsSymbol: String? = nil//classes.isEmpty ? nil : "py_module_slots"
+        let customSlotsSymbol: String? = classes.isEmpty ? nil : "py_module_slots"
         
         var output: [DeclSyntax] = [
             PyMethods(cls: module_name.text, input: module_functions, module_or_class: true, base_type: .none, swift_mode: .v5).output,
-            .init(PyModule(name: _module_name, classes: [], module_count: module_functions.count).variDecl),
+            .init(PyModule(name: _module_name, classes: [], module_count: module_functions.count, customSlotsSymbol: customSlotsSymbol).variDecl),
             "public static let py_name = \(literal: _module_name)",
         ]
+        
         output.append(contentsOf: processPyModuleImportFunc(classes: classes))
         
         if !node_info.py_modules_exist {
@@ -256,7 +257,7 @@ struct PySwiftModuleGenerator: MemberMacro {
         """
         
         let slotsDecl: DeclSyntax = """
-        static var py_module_slots: [PyModuleDef_Slot] = [
+        nonisolated(unsafe) static var py_module_slots: [PyModuleDef_Slot] = [
             .init(slot: Py_mod_exec, value: unsafeBitCast(PyModuleDef.emptyPackagePath, to: UnsafeMutableRawPointer.self)),
             .init(slot: Py_mod_exec, value: unsafeBitCast(py_module_exec, to: UnsafeMutableRawPointer.self)),
             .init()
@@ -303,6 +304,7 @@ extension ExtensionDeclSyntax {
             "public static let py_name = \(literal: py_name)"
 #if !PIP_MODE
             """
+            // note
             public static let py_init: PythonModuleImportFunc = {
                 if let m = PyModule_Create2(.init(&py_module), 3) {
                     \(raw: addTypes)
