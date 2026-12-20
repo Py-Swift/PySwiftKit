@@ -9,7 +9,7 @@ import PySwiftKit
 
 extension PyDeserialize where Self: SignedInteger {
     public static func casted(unsafe object: PyPointer) throws -> Self {
-        .init(truncatingIfNeeded: try pyLongChecked(PyLong_AsLong(object)))
+        .init(truncatingIfNeeded: PyLong_AsLong(object))
     }
     
     public static func casted(from object: PyPointer) throws -> Self {
@@ -25,7 +25,7 @@ extension Int: PyDeserialize {
         return try pyLongChecked(PyLong_AsLong(object))
     }
     public static func casted(unsafe object: PyPointer) throws -> Self {
-        try pyLongChecked(PyLong_AsLong(object))
+        PyLong_AsLong(object)
     }
 }
 
@@ -35,7 +35,7 @@ extension Int64: PyDeserialize {
         return try pyLongChecked(PyLong_AsLongLong(object))
     }
     public static func casted(unsafe object: PyPointer) throws -> Self {
-        try pyLongChecked(PyLong_AsLongLong(object))
+        PyLong_AsLongLong(object)
     }
 }
 
@@ -45,7 +45,7 @@ extension Int32: PyDeserialize {
         return try pyLongChecked(PyLong_AsInt(object))
     }
     public static func casted(unsafe object: PyPointer) throws -> Self {
-        try pyLongChecked(PyLong_AsInt(object))
+        PyLong_AsInt(object)
     }
 }
 

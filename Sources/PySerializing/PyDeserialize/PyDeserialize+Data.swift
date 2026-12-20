@@ -27,7 +27,7 @@ extension Data: PyDeserialize {
             return try Self.fromBytes(bytes: object)
         case .PyByteArray:
             return try Self.fromByteArray(bytes: object)
-        default: throw pyCastError(expected: "bytes, bytearray or memoryview", got: object)
+        default: fatalError()
         }
     }
     

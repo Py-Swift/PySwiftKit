@@ -13,7 +13,7 @@ extension PyDeserialize where Self: StringProtocol {
     }
     
     public static func casted(unsafe object: PyPointer) throws -> String {
-        .init(cString: try pyUTF8(object))
+        .init(cString: PyUnicode_AsUTF8(object))
     }
 }
 
@@ -28,6 +28,6 @@ extension Substring: PyDeserialize {
     }
     
     public static func casted(unsafe object: PyPointer) throws -> Self {
-        .init(cString: try pyUTF8(object))
+        .init(cString: PyUnicode_AsUTF8(object))
     }
 }
