@@ -80,6 +80,34 @@ final class PyTypeSlotRefCountTests: XCTestCase {
 }
 
 @MainActor
+final class PyMainActorClassSlotTests: XCTestCase {
+
+    /// The `str`, `repr`, `hash` and iterator slots of a `@MainActor` class.
+    func test_main_actor_class_slots() throws {
+        try initPy()
+        var gil = PyGILState_Ensure()
+        let wrapped = MainActorSlotTestClass.asPyPointer(MainActorSlotTestClass(count: 3))
+        PyGILState_Release(gil)
+
+        runPython("""
+        assert str(obj) == "MainActorSlotTestClass(3)"
+        assert repr(obj) == "<MainActorSlotTestClass count=3>"
+        assert hash(obj) == 3
+        assert list(obj) == [0, 1, 2]
+        assert list(obj) == [0, 1, 2], "iterating again starts over"
+        assert [value for value in obj] == [0, 1, 2]
+        assert_balanced("slots", lambda: (str(obj), repr(obj), hash(obj), list(obj)), obj)
+        assert_no_growth("slots", lambda: (str(obj), repr(obj), hash(obj), list(obj)))
+        """, ["obj": wrapped])
+
+        gil = PyGILState_Ensure()
+        XCTAssertEqual(Py_REFCNT(wrapped), 1, "only this test should still hold the object")
+        wrapped.decRef()
+        PyGILState_Release(gil)
+    }
+}
+
+@MainActor
 final class PyModuleFunctionRefCountTests: XCTestCase {
 
     func test_module_functions() throws {

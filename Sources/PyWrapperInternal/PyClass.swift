@@ -414,16 +414,10 @@ public extension PyClass {
         """
     }
     
+    /// The modifiers of the `str`, `repr`, `hash` and iterator slots: the
+    /// class's own isolation, as its other slots and tables have.
     fileprivate var base_modifiers: DeclModifierListSyntax {
-        var base = DeclModifierListSyntax()
-        switch swift_mode {
-            case .v5: break
-            case .v6:
-                //base.append(.MainActor)
-            break
-        }
-        base.append(.nonisolated_unsafe)
-        return base
+        [isolation.declModifier]
     }
     
     func tp_hash(target: String) -> VariableDeclSyntax {

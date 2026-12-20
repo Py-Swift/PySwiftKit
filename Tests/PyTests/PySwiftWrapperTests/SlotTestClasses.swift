@@ -155,3 +155,33 @@ final class ClosureTestClass: @unchecked Sendable {
         return try call(value)
     }
 }
+
+/// A main-actor class with the `str`, `repr`, `hash` and iterator slots.
+@MainActor
+@PyClass(bases: [.str, .repr, .hash, .iterator])
+final class MainActorSlotTestClass: @MainActor PyStrProtocol, @MainActor PyHashable, @MainActor PyIteratorProtocol {
+
+    var count: Int
+    private var cursor = 0
+
+    init(count: Int) {
+        self.count = count
+    }
+
+    func __str__() -> String { "MainActorSlotTestClass(\(count))" }
+
+    func __repr__() -> String { "<MainActorSlotTestClass count=\(count)>" }
+
+    func __hash__() -> Int { count }
+
+    func __iter__(__self__: PyPointer) -> PyPointer? {
+        cursor = 0
+        return __self__.newRef
+    }
+
+    func __next__() -> PyPointer? {
+        guard cursor < count else { return nil }
+        defer { cursor += 1 }
+        return cursor.pyPointer()
+    }
+}
