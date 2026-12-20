@@ -49,9 +49,6 @@ static inline FILE *PySwift_stdout(void) {
 // The Python version this library was compiled for: PY_VERSION_HEX of the
 // headers it was built with. A wheel is only right for the interpreter whose
 // headers these were, and tools/check_wheel.py compares the two.
-#if defined(_WIN32)
-__declspec(dllexport)
-#endif
 extern const unsigned int PySwiftKit_PythonVersionHex;
 
 PyObject* PySwiftObject_New(PyTypeObject *type, PyObject *x, PyObject* y);

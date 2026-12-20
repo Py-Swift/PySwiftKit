@@ -25,7 +25,6 @@ classifiers = [
     "Operating System :: iOS",
     "Operating System :: Android",
     "Operating System :: POSIX :: Linux",
-    "Operating System :: Microsoft :: Windows",
 ]
 
 [project.urls]
@@ -39,8 +38,8 @@ version = {attr = "pyswiftkit.__version__"}
 include = ["pyswiftkit*"]
 
 [tool.setuptools.package-data]
-# macOS dylibs, Android/Linux shared objects and the Windows DLL.
-pyswiftkit = ["*.dylib", "*.so", "*.dll"]
+# macOS/iOS dylibs and Android/Linux shared objects.
+pyswiftkit = ["*.dylib", "*.so"]
 
 # ---------------------------------------------------------------------------
 # cibuildwheel
@@ -56,8 +55,7 @@ skip  = [
     "*-musllinux*",
     # Free-threaded Python (cp314t, cp315t). PySwiftKit relies on the GIL.
     "cp31?t-*",
-    # Swift has no 32-bit x86 toolchain for either platform.
-    "*-win32",
+    # Swift has no 32-bit x86 toolchain.
     "*_i686",
 ]
 
@@ -236,28 +234,3 @@ SWIFT_SDK = "swift-6.3.3-RELEASE_android"
 # repair-wheel-command comment above. Unset by default: a standalone
 # pyswiftkit install must be able to provide its own runtime.
 PYSWIFTKIT_ANDROID_SKIP_RUNTIME_VENDOR = "$PYSWIFTKIT_ANDROID_SKIP_RUNTIME_VENDOR"
-
-# ---------------------------------------------------------------------------
-# Windows
-# ---------------------------------------------------------------------------
-[tool.cibuildwheel.windows]
-# The Swift toolchain is installed on the runner by the workflow, not here.
-#
-# delvewheel copies the Swift runtime DLLs that PySwiftKit.dll needs
-# (swiftCore.dll, Foundation.dll, ...) into pyswiftkit.libs/ and makes
-# `import pyswiftkit` add that directory to the DLL search path.
-#   --analyze-existing  PySwiftKit.dll is a plain DLL, not a .pyd extension
-#                       module, which is all delvewheel looks at by default.
-#   --no-mangle-all     keep the runtime's own file names. Windows finds an
-#                       already loaded DLL by name, so an extension module that
-#                       needs swiftCore.dll gets the copy loaded from here; a
-#                       renamed copy would put a second Swift runtime in the
-#                       process.
-repair-wheel-command = "delvewheel repair --analyze-existing --no-mangle-all -w {dest_dir} {wheel}"
-
-# Loads the library into the interpreter the wheel was built for.
-test-command = "python {project}/tools/check_wheel.py"
-
-[tool.cibuildwheel.windows.environment]
-PIP_MODE           = "1"
-SWIFT_BUILD_CONFIG = "release"

@@ -44,8 +44,6 @@ IS_IOS     = "ios" in _PLAT and not IS_ANDROID
 # "linux-x86_64" / "linux-aarch64".  Checked with startswith rather than `in`
 # so it can't also match the "linux" inside an Android triple.
 IS_LINUX   = _PLAT.startswith("linux") and not IS_ANDROID
-# "win-amd64" / "win-arm64" / "win32".
-IS_WINDOWS = _PLAT.startswith("win")
 
 if IS_ANDROID:
     # sysconfig returns e.g. "android-28-arm64_v8a" for Android cross-builds.
@@ -111,14 +109,6 @@ elif IS_LINUX:
     # Android, which is also ELF; only the extension differs from Apple).
     SWIFT_ARTIFACT = "libPySwiftKit.so"
     INSTALL_LIB    = "libPySwiftKit.so"
-
-elif IS_WINDOWS:
-    ANDROID_TRIPLE = None
-    SWIFT_SDK      = None
-    IOS_TRIPLE     = None
-    # Windows: no "lib" prefix — product "PySwiftKit" → "PySwiftKit.dll".
-    SWIFT_ARTIFACT = "PySwiftKit.dll"
-    INSTALL_LIB    = "PySwiftKit.dll"
 
 else:
     ANDROID_TRIPLE = None
@@ -287,7 +277,7 @@ def _swift_build(args: list, env: dict) -> Path:
 
 
 # Every name the library is staged into the package directory under.
-STAGED_LIB_NAMES = ("libPySwiftKit.dylib", "libPySwiftKit.so", "PySwiftKit.dll")
+STAGED_LIB_NAMES = ("libPySwiftKit.dylib", "libPySwiftKit.so")
 
 # glibc's <sys/select.h> names the fd_set member `fds_bits` when __USE_XOPEN is
 # set and `__fds_bits` when it is not. Python's pyconfig.h defines
@@ -524,29 +514,6 @@ class BuildSwift(build_py):
             }
             args = list(LINUX_FEATURE_MACROS)
             print(f"[pyswiftkit] swift build  LINUX  CPATH={include_dir}")
-        elif IS_WINDOWS:
-            # Native host build, one architecture per interpreter.
-            #
-            # A DLL cannot leave symbols undefined the way a dylib or an ELF
-            # shared object can: every Python symbol has to be found, at link
-            # time, in the import library of the interpreter's own DLL
-            # (python313.lib next to python313.dll, and so on). Python.h names
-            # that library itself (#pragma comment(lib, ...)), so the linker
-            # only has to be told which directory it is in.
-            #
-            # The headers are passed with -I rather than CPATH: the separator
-            # CPATH uses and whether it is read at all both depend on how the
-            # compiler was started, and an explicit flag does not.
-            py_libs = Path(sys.base_exec_prefix) / "libs"
-            env = {
-                **os.environ,
-                "PIP_MODE": "1",
-            }
-            args = [
-                "-Xcc", f"-I{include_dir}",
-                "-Xlinker", f"/LIBPATH:{py_libs}",
-            ]
-            print(f"[pyswiftkit] swift build  WINDOWS  include={include_dir}  libs={py_libs}")
         else:
             # macOS: CPATH propagates to all compilation units automatically.
             env = {

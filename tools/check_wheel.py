@@ -30,11 +30,8 @@ def main() -> int:
         print(f"check_wheel: {path} is not in the installed package", file=sys.stderr)
         return 1
 
-    if sys.platform == "win32":
-        lib = ctypes.CDLL(path)
-    else:
-        # RTLD_NOW: look up every symbol now instead of on first use.
-        lib = ctypes.CDLL(path, mode=os.RTLD_NOW)
+    # RTLD_NOW: look up every symbol now instead of on first use.
+    lib = ctypes.CDLL(path, mode=os.RTLD_NOW)
 
     built = ctypes.c_uint.in_dll(lib, "PySwiftKit_PythonVersionHex").value
     built_for = (built >> 24, (built >> 16) & 0xFF)
