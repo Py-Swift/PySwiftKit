@@ -476,13 +476,24 @@ extension PyTypeObjectStruct {
 
 
 extension PyTypeObjectStruct {
-    public var output: FunctionCallExprSyntax {
-        .init(
-            calledExpression: ExprSyntax(stringLiteral: "PyTypeObject"),
-            leftParen: .leftParenToken(),//(trailingTrivia: .newline), //.appending(.tab)
-            arguments: arguments.with(\.leadingTrivia, .newline),
-            rightParen: .rightParenToken(leadingTrivia: .newline)
-        )
+    /// The type object: a zeroed `PyTypeObject` with its fields assigned one by one.
+    ///
+    /// Not `PyTypeObject(ob_base:tp_name:...)`. That initializer has to be given
+    /// every field the struct has, and the struct is not the same in every Python
+    /// version (3.15 added `_tp_iteritem`), so a call written for one version does
+    /// not compile against the headers of another. A field that is not named here
+    /// stays zero, which is what CPython expects of it in a static type.
+    public var output: ExprSyntax {
+        let fields = arguments.map { argument in
+            "    __type.\(argument.label?.text ?? "") = \(argument.expression.trimmedDescription)"
+        }.joined(separator: "\n")
+        return """
+        { () -> PyTypeObject in
+            var __type = PyTypeObject()
+        \(raw: fields)
+            return __type
+        }()
+        """
     }
     
     public func createPyType(swift_mode: SwiftMode) -> VariableDeclSyntax {
