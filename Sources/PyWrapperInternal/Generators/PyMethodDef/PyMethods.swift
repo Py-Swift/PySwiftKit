@@ -37,7 +37,7 @@ extension PyMethods {
         
         return .init {
             for f in input {
-                ArrayElementSyntax(leadingTrivia: .newline, expression: PyMethodDefGenerator(target: cls ,f: f, module_or_class: module_or_class, base_type: base_type).method)
+                ArrayElementSyntax(leadingTrivia: .newline, expression: PyMethodDefGenerator(target: cls ,f: f, module_or_class: module_or_class, base_type: base_type, isolation: isolation).method)
             }
             ArrayElementSyntax(leadingTrivia: .newline, expression: "PyMethodDef()".expr)
         }

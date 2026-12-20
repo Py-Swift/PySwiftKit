@@ -32,6 +32,10 @@ public class PyClossure {
     /// The function's name in Python, for the messages of the errors it raises.
     var name: String?
     
+    /// For an `async` function: the statements that capture the converted
+    /// arguments and return the coroutine, in place of the call.
+    var asyncCall: CodeBlockItemListSyntax?
+    
     public init(
         par_count: Int,
         callExpr: FunctionCallExprSyntax,
@@ -42,9 +46,11 @@ public class PyClossure {
         ex_parameters: [String] = [],
         kwargs: Kwargs = .none,
         base_type: PyTypeObjectBaseType,
-        name: String? = nil
+        name: String? = nil,
+        asyncCall: CodeBlockItemListSyntax? = nil
     ) {
         self.name = name
+        self.asyncCall = asyncCall
         self.par_count = switch base_type {
         case .pyswift(_):
             par_count
@@ -166,7 +172,38 @@ extension PyClossure {
         return .init(parameterClause: .parameterClause(.init(parameters: parameters)), returnClause: .init(type: TypeSyntax.optPyPointer))
     }
     
+    /// An `async` function is not called here: its arguments are converted,
+    /// and Python gets a coroutine that calls it. What the function throws
+    /// is caught in the coroutine, so only the conversions need the `catch`.
+    private func asyncStatements(_ asyncCall: CodeBlockItemListSyntax) -> CodeBlockItemListSyntax {
+        let body: CodeBlockSyntax = .init {
+            if no_self && par_count == 0 {
+                
+            } else {
+                if par_count > 1 {
+                    nargs_check
+                }
+                extracts
+            }
+            asyncCall
+        }
+        return .init {
+            if argsThrows {
+                DoStmtSyntax(
+                    body: body,
+                    catchClauses: .standardPyCatchClauses
+                )
+                "return nil"
+            } else {
+                body.statements
+            }
+        }
+    }
+    
     private var statements: CodeBlockItemListSyntax {
+        if let asyncCall {
+            return asyncStatements(asyncCall)
+        }
         let call: ExprSyntaxProtocol = if funcThrows {
             TryExprSyntax(expression: callExpr)
         } else {

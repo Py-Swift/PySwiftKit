@@ -90,7 +90,7 @@ fileprivate func unPackSelf(_ cls: String, arg: String = "__self__") -> ExprSynt
     "Unmanaged<\(raw: cls)>.fromOpaque(\(raw: arg).pointee.swift_ptr).takeUnretainedValue()"
 }
 /// `__self__` as the plain object pointer the protocol's methods take.
-fileprivate let selfPointer = "unsafeBitCast(__self__, to: PyPointer.self)"
+fileprivate let selfPointer = "UnsafeMutableRawPointer(__self__).assumingMemoryBound(to: PyObject.self)"
 
 /// The slots follow `PyAsyncProtocol`, method for method.
 extension PyAsyncMethodsGenerator {
