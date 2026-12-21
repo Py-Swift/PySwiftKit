@@ -49,8 +49,8 @@ env:
   ANDROID_NDK_VERSION: "27.3.13750724"
 
 jobs:
-  # A release whose tag is not the package version stops here, before an hour
-  # of builds.
+  # A release whose tag is not the package version stops here, before any build
+  # starts.
   version:
     name: Version
     runs-on: ubuntu-latest
@@ -82,53 +82,44 @@ jobs:
           fi
 
   wheels:
-    name: ${{ matrix.target }} ${{ matrix.python }}
+    name: ${{ matrix.target }}
     needs: version
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: ${{ matrix.timeout }}
 
     strategy:
       fail-fast: false
       matrix:
-        # One job per Python version and target: every wheel is a full Swift
-        # build, and they are quicker side by side than one after another.
-        python: [cp313, cp314, cp315]
-        target:
-          - macos-arm64
-          - macos-x86_64
-          - ios
-          - android
-          - linux-x86_64
-          - linux-aarch64
+        # One machine per target. It builds the wheels of every Python version
+        # (the list is in pyproject.toml) one after another: each is a full
+        # Swift build, so this takes longer than a machine per version would,
+        # but it asks for two macOS runners instead of twelve, and those are
+        # the ones a job can wait for until it is cancelled.
         include:
-          - target: macos-arm64
+          # macOS and iOS: both built with Xcode, so on the same machine.
+          - target: apple
             os: macos-26
-            platform: macos
-            archs: arm64
-          # There is no Intel runner with a new enough Xcode: built on Apple
-          # silicon for x86_64, and tested there through Rosetta.
-          - target: macos-x86_64
-            os: macos-26
-            platform: macos
-            archs: x86_64
-          - target: ios
-            os: macos-26
-            platform: ios
-            archs: arm64_iphoneos arm64_iphonesimulator x86_64_iphonesimulator
+            timeout: 180
           - target: android
             os: macos-26
             platform: android
             archs: arm64_v8a x86_64
+            timeout: 90
           # Native runners rather than QEMU: emulating a full Swift compile for
           # aarch64 takes hours.
           - target: linux-x86_64
             os: ubuntu-latest
             platform: linux
             archs: x86_64
+            timeout: 60
           - target: linux-aarch64
             os: ubuntu-24.04-arm
             platform: linux
             archs: aarch64
+            timeout: 60
+
+    env:
+      CIBW_BUILD_VERBOSITY: 1
 
     steps:
       - uses: actions/checkout@v7
@@ -141,15 +132,16 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      # For the x86_64 macOS wheels, which are tested through it.
       - name: Rosetta
-        if: matrix.target == 'macos-x86_64'
+        if: matrix.target == 'apple'
         run: softwareupdate --install-rosetta --agree-to-license
 
       # The Swift Android SDK only works with the swift.org toolchain of the
       # same release, not with Xcode's. setup.py finds that toolchain by name
       # in ~/Library/Developer/Toolchains and puts it first on PATH.
       - name: Swift toolchain and Android SDK
-        if: matrix.platform == 'android'
+        if: matrix.target == 'android'
         run: |
           set -euo pipefail
           tag="swift-${SWIFT_VERSION}-RELEASE"
@@ -188,27 +180,45 @@ jobs:
       - name: Install cibuildwheel
         run: python -m pip install "cibuildwheel==${{ env.CIBUILDWHEEL_VERSION }}"
 
-      # What is built, and how, is in pyproject.toml ([tool.cibuildwheel]).
-      # On Linux this runs in a manylinux container, which gets its Swift
-      # toolchain there (before-all).
-      - name: Build wheels
-        run: python -m cibuildwheel --platform ${{ matrix.platform }} --archs "${{ matrix.archs }}" --output-dir wheelhouse
-        env:
-          CIBW_BUILD: ${{ matrix.python }}-*
-          CIBW_BUILD_VERBOSITY: 1
+      # What is built, and how, is in pyproject.toml ([tool.cibuildwheel]): the
+      # Python versions too, and each run of cibuildwheel builds them all.
+
+      # There is no Intel runner with a new enough Xcode: x86_64 is built on
+      # Apple silicon as well, and tested there through Rosetta.
+      - name: Build macOS wheels
+        if: matrix.target == 'apple'
+        run: python -m cibuildwheel --platform macos --archs "arm64 x86_64" --output-dir wheelhouse
+
+      # Also when the macOS build failed, so that one run reports on both.
+      - name: Build iOS wheels
+        if: ${{ !cancelled() && matrix.target == 'apple' }}
+        run: python -m cibuildwheel --platform ios --archs "arm64_iphoneos arm64_iphonesimulator x86_64_iphonesimulator" --output-dir wheelhouse
 
       # Each iOS wheel is built with one slice of libPySwiftKit.xcframework.
       # An app needs device and simulator together, so every wheel gets them all.
       - name: Merge the iOS slices
-        if: matrix.platform == 'ios'
+        if: matrix.target == 'apple'
         run: python tools/merge-ios-xcframeworks.py wheelhouse
+
+      # On Linux this runs in a manylinux container, which gets its Swift
+      # toolchain there (before-all).
+      - name: Build wheels
+        if: matrix.target != 'apple'
+        run: python -m cibuildwheel --platform ${{ matrix.platform }} --archs "${{ matrix.archs }}" --output-dir wheelhouse
 
       - name: Wheels
         run: ls -l wheelhouse
 
+      # Every version's build directory is on this machine at once.
+      - name: Disk space left
+        if: ${{ !cancelled() }}
+        run: |
+          df -h .
+          du -sh .build/pip/* 2>/dev/null || true
+
       - uses: actions/upload-artifact@v7
         with:
-          name: wheels-${{ matrix.target }}-${{ matrix.python }}
+          name: wheels-${{ matrix.target }}
           path: wheelhouse/*.whl
           if-no-files-found: error
 
