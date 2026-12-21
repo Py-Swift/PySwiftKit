@@ -210,13 +210,6 @@ jobs:
           ls -l wheelhouse
           if [ -d ios-slices ]; then ls -l ios-slices; fi
 
-      # Every version's build directory is on this machine at once.
-      - name: Disk space left
-        if: ${{ !cancelled() }}
-        run: |
-          df -h .
-          du -sh .build/pip/* 2>/dev/null || true
-
       - uses: actions/upload-artifact@v7
         with:
           name: wheels-${{ matrix.target }}
