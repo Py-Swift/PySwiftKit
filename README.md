@@ -1,6 +1,6 @@
 # PySwiftKit
 
-![Swift](https://img.shields.io/badge/Swift-5.0+-orange.svg)
+![Swift](https://img.shields.io/badge/Swift-6.2+-orange.svg)
 ![Python](https://img.shields.io/badge/Python-3.13+-blue.svg)
 ![Platform](https://img.shields.io/badge/platform-iOS%20%7C%20macOS-lightgrey.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
@@ -16,7 +16,7 @@ PySwiftKit is a powerful Swift Package Manager library for **bidirectional Pytho
 - **⏳ Async** - Python awaits `async` Swift methods, and Swift awaits Python coroutines
 - **🛡️ Type Safety** - Full Swift type system support with generic conversions
 - **📱 iOS & macOS** - Support for iOS 13+ and macOS 11+
-- **🐍 Python 3.13** - Compatible with the latest Python version
+- **🐍 Python** - Supports Python 3.13, 3.14 and 3.15
 
 ## 📦 Installation
 
@@ -26,13 +26,13 @@ Add PySwiftKit to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Py-Swift/PySwiftKit", from: "313.1.1")
+    .package(url: "https://github.com/Py-Swift/PySwiftKit", from: "0.1.0")
 ]
 ```
 
 ### Requirements
 
-- **Swift**: 5.0+ (Swift 6.0 tools)
+- **Swift**: 6.2+
 - **Python**: 3.13+
 - **Platforms**: iOS 13+, macOS 11+
 
