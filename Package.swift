@@ -111,8 +111,7 @@ let isSwiftPMCheckout = packageDirectory.deletingLastPathComponent().lastPathCom
 let CPython: Package.Dependency = if local && !isSwiftPMCheckout && FileManager.default.fileExists(atPath: localCPythonPath) {
     .package(path: "../CPython")
 } else {
-   // .package(url: "https://github.com/py-swift/CPython", .upToNextMajor(from: .init(313, 8, 0)))
-    .package(url: "https://github.com/py-swift/CPython", branch: "master")
+    .package(url: "https://github.com/py-swift/CPython", from: "0.1.1")
 }
 
 var platforms: [SupportedPlatform] = [

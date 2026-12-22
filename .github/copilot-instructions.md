@@ -427,7 +427,7 @@ withGIL {
 **CPython package** (py-swift/CPython): 
 - Provides Python.h headers and `CPython` module
 - Version must match target Python runtime (3.13)
-- SPM package: `https://github.com/py-swift/CPython` at `313.7.0+`
+- SPM package: `https://github.com/py-swift/CPython` from `0.1.1`
 - Contains Swift wrappers for Python C API
 
 **swift-syntax** (Apple):
