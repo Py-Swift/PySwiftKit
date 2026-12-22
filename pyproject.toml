@@ -216,6 +216,9 @@ fi
 set -f
 auditwheel repair --ldpaths "{ldpaths}:$SWIFT_LIB_DIRS" $EXCLUDES -w {dest_dir} {wheel}
 set +f
+# .libs/<abi>/libPySwiftKit.so at the wheel root, which ksproject moves into the
+# APK's jniLibs. setup.py staged it; setuptools does not package it.
+python {project}/tools/add_android_libs.py {dest_dir}
 """
 
 [tool.cibuildwheel.android.environment]
