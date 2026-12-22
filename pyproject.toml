@@ -185,38 +185,23 @@ CPATH = "$(python3 -c \"import sysconfig; print(sysconfig.get_path('include'))\"
 # Android
 # ---------------------------------------------------------------------------
 [tool.cibuildwheel.android]
-# cibuildwheel's default --ldpaths only covers the NDK sysroot, so auditwheel
-# can link libPySwiftKit.so's own NDK deps but not its Swift runtime deps
-# (libswiftCore.so, libswiftSwiftOnoneSupport.so, ...) — those live inside the
-# Swift Android SDK artifactbundle, under swift-resources/usr/lib/swift-<arch>/
-# android/, not anywhere NDK-related. Discovered dynamically (rather than
-# hardcoding the bundle name here a second time) so this doesn't drift from
-# the SWIFT_SDK value below.
+# The wheel does not carry the Swift runtime (libswiftCore.so, libFoundation.so,
+# ...). An Android app gets it from its Gradle project, whose Swift option
+# bundles the runtime into the APK. It has to be the Swift release this wheel
+# was built with: SWIFT_SDK below, 6.3.3 at the moment.
 #
-# --ldpaths lets auditwheel *resolve* those libs (satisfies its "is this
-# actually loadable" check). Standard behavior is to also *vendor* them into
-# the wheel (pyswiftkit.libs/) same as any other missing dependency — this is
-# the correct, safe default for a standalone pyswiftkit install, since nothing
-# else can be assumed to provide the Swift runtime.
+# So auditwheel, cibuildwheel's default repair step for Android, is not run. Its
+# job is to copy the libraries a wheel needs into it (pyswiftkit.libs/), and
+# with the runtime in the wheel as well as in the app, two instances of
+# libswiftCore.so are loaded. Swift's runtime keeps global type-metadata state,
+# and a second copy breaks generic metadata lookup — a bug this project has
+# already hit once, on NucleantWindow/Platform_MacOS (see NucleantApplication's
+# Package.swift).
 #
-# Some consumers (e.g. NucleantAppTest's bootstrap-aar) already bundle the
-# Swift runtime themselves in jni/<abi>/, and vendoring a second copy there
-# would mean two independently-loaded instances of libswiftCore.so in one
-# process — Swift's runtime keeps global type-metadata state, and this is
-# exactly the "two copies in the process broke generic metadata lookup" class
-# of bug this project has already hit once, on NucleantWindow/Platform_MacOS
-# — see NucleantApplication's Package.swift. Those consumers opt out of
-# vendoring explicitly via PYSWIFTKIT_ANDROID_SKIP_RUNTIME_VENDOR=1.
-repair-wheel-command = """
-SWIFT_LIB_DIRS=$(find ~/.swiftpm/swift-sdks ~/.config/swiftpm/swift-sdks -type d -path '*/swift-resources/usr/lib/swift-*/android' 2>/dev/null | tr '\n' ':')
-EXCLUDES=""
-if [ -n "$PYSWIFTKIT_ANDROID_SKIP_RUNTIME_VENDOR" ]; then
-  EXCLUDES="--exclude libswift*.so --exclude libFoundation*.so --exclude lib_FoundationICU.so --exclude libdispatch.so --exclude libBlocksRuntime.so --exclude libc++_shared.so"
-fi
-set -f
-auditwheel repair --ldpaths "{ldpaths}:$SWIFT_LIB_DIRS" $EXCLUDES -w {dest_dir} {wheel}
-set +f
-"""
+# What the step does add is .libs/<abi>/libPySwiftKit.so at the wheel root, the
+# directory ksproject moves into the APK's jniLibs. setup.py staged it;
+# setuptools does not package a directory whose name starts with a dot.
+repair-wheel-command = "cp {wheel} {dest_dir}/ && python {project}/tools/add_android_libs.py {dest_dir}"
 
 [tool.cibuildwheel.android.environment]
 PIP_MODE           = "1"
@@ -229,8 +214,3 @@ ANDROID_HOME = "$ANDROID_HOME"
 ANDROID_API_LEVEL = "28"
 # Target Swift SDK — override with SWIFT_SDK env var to pick a different snapshot.
 SWIFT_SDK = "swift-6.3.3-RELEASE_android"
-# Set (to anything non-empty) when the consuming app already bundles the
-# Swift runtime itself (e.g. NucleantAppTest's bootstrap-aar) — see the
-# repair-wheel-command comment above. Unset by default: a standalone
-# pyswiftkit install must be able to provide its own runtime.
-PYSWIFTKIT_ANDROID_SKIP_RUNTIME_VENDOR = "$PYSWIFTKIT_ANDROID_SKIP_RUNTIME_VENDOR"

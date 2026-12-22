@@ -1,5 +1,6 @@
 # Builds the pyswiftkit wheels (Python 3.13 - 3.15; macOS, iOS, Android and
-# Linux) and, for a published GitHub release, uploads them to PyPI.
+# Linux) and, for a published GitHub release, uploads the macOS and iOS ones to
+# PyPI.
 #
 # PyPI accepts the upload because this repository and this file name are
 # registered there as a trusted publisher: no token is stored anywhere. Renaming
@@ -216,7 +217,7 @@ jobs:
           path: wheelhouse/*.whl
           if-no-files-found: error
 
-      # Not under wheels-*, which is what gets published.
+      # Not under wheels-*: these are not finished wheels yet.
       - uses: actions/upload-artifact@v7
         if: startsWith(matrix.target, 'apple-')
         with:
@@ -272,10 +273,19 @@ jobs:
       id-token: write   # what PyPI's trusted publishing checks
 
     steps:
+      # Only the macOS and iOS wheels go to PyPI for now. Android and Linux are
+      # built above on every run, and a release waits for them, so they keep
+      # working; their wheels are just not uploaded. To publish one of them,
+      # download its artifact here too (wheels-android, wheels-linux-*).
       - uses: actions/download-artifact@v8
         with:
-          pattern: wheels-*
+          pattern: wheels-apple-*
           merge-multiple: true
+          path: dist
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheels-ios
           path: dist
 
       - name: Wheels
