@@ -7,18 +7,18 @@
 
 PySwiftKit is a powerful Swift Package Manager library for **bidirectional Python-Swift interoperability**. It uses Swift macros to generate Python C API bindings, enabling seamless communication between Swift and Python code.
 
-## ✨ Features
+## Features
 
-- **🔄 Bidirectional Binding** - Call Swift from Python and Python from Swift
-- **🎯 Swift Macros** - Automatic binding generation with `@PyClass`, `@PyModule`, `@PyMethod`
-- **🔀 Type Conversion** - Automatic marshalling of common types (Int, String, Array, Dictionary, etc.)
-- **⚡ Performance** - Direct C API integration with efficient GIL management
-- **⏳ Async** - Python awaits `async` Swift methods, and Swift awaits Python coroutines
-- **🛡️ Type Safety** - Full Swift type system support with generic conversions
-- **📱 iOS & macOS** - Support for iOS 13+ and macOS 11+
-- **🐍 Python** - Supports Python 3.13, 3.14 and 3.15
+- **Bidirectional Binding** - Call Swift from Python and Python from Swift
+- **Swift Macros** - Automatic binding generation with `@PyClass`, `@PyModule`, `@PyMethod`
+- **Type Conversion** - Automatic marshalling of common types (Int, String, Array, Dictionary, etc.)
+- **Performance** - Direct C API integration with efficient GIL management
+- **Async** - Python awaits `async` Swift methods, and Swift awaits Python coroutines
+- **Type Safety** - Full Swift type system support with generic conversions
+- **iOS & macOS** - Support for iOS 13+ and macOS 11+
+- **Python** - Supports Python 3.13, 3.14 and 3.15
 
-## 📦 Installation
+## Installation
 
 ### Swift Package Manager
 
@@ -36,7 +36,7 @@ dependencies: [
 - **Python**: 3.13+
 - **Platforms**: iOS 13+, macOS 11+
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Hello World Example
 
@@ -337,7 +337,7 @@ final class Ticker: PyAsyncProtocol, @unchecked Sendable {
 }
 ```
 
-## 🔄 Type Conversions
+## Type Conversions
 
 PySwiftKit automatically converts between Python and Swift types:
 
@@ -390,7 +390,7 @@ converter.process_floats([3.14, 2.71, 1.41])
 converter.process_data(b"Hello, Swift!")
 ```
 
-## 📚 Architecture
+## Architecture
 
 PySwiftKit uses a three-layer architecture:
 
@@ -419,13 +419,13 @@ if PyHasGIL() {
 }
 ```
 
-## 📖 Documentation
+## Documentation
 
 - **[Developer Guide](https://github.com/Py-Swift/PySwiftKit/blob/master/.github/copilot-instructions.md)** - Comprehensive guide for contributors
 - **[Wiki](https://py-swift.github.io/wiki/)** - Tutorials and examples
 - **[API Reference](https://github.com/Py-Swift/PySwiftKit)** - Full API documentation
 
-## 🎯 Use Cases
+## Use Cases
 
 - **iOS Apps with Python** - Embed Python scripts in iOS applications
 - **Data Science on Apple Platforms** - Use Python data science libraries in Swift apps
@@ -433,15 +433,15 @@ if PyHasGIL() {
 - **Cross-Platform Tools** - Share algorithmic code between Python and Swift
 - **Rapid Prototyping** - Prototype in Python, optimize in Swift
 
-## �� Contributing
+## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
 
-## 📄 License
+## License
 
-PySwiftKit is released under the MIT License. See [LICENSE](LICENSE) for details.
+PySwiftKit is released under the MIT License. See [LICENSE](https://github.com/Py-Swift/PySwiftKit/blob/master/LICENSE) for details.
 
-## 🔗 Links
+## Links
 
 - **[GitHub](https://github.com/Py-Swift/PySwiftKit)**
 - **[Wiki & Tutorials](https://py-swift.github.io/wiki/)**
@@ -449,4 +449,4 @@ PySwiftKit is released under the MIT License. See [LICENSE](LICENSE) for details
 
 ---
 
-Made with ❤️ by the Py-Swift team
+Made by the Py-Swift team
