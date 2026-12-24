@@ -8,7 +8,7 @@ name = "pyswiftkit"
 # The version is pyswiftkit.__version__ (pyswiftkit/__init__.py), the one place
 # it is written. The publish workflow refuses a release whose tag differs.
 dynamic = ["version"]
-description = "PySwiftKit shared runtime library (libPySwiftKit)"
+description = "Bidirectional Python-Swift interoperability: write Python extension modules and classes in Swift"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
